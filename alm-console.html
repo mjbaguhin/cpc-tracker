@@ -5974,6 +5974,8 @@ function cgFixLine(r, k){
     const now = ex.path && ex.path.a ? ex.path.a : '', nowNode = ex.node && ex.node.a ? ex.node.a : '';
     return `It is in ${now || 'the wrong category'}${nowNode ? ' (node ' + nowNode + ')' : ''}. The correct one is ${path}${node ? ', browse node ' + node : ''}.`;
   }
+  if(k === 'sd'){ const sys = sdSys(r), now = sdGroupOf(r);
+    return `Search department: it shows ${x.a || 'nothing'}${now ? ' (' + now + ')' : ''}. The correct value is ${x.e}${sys ? ', display_on_website value ' + sys : ''}.`; }
   return `${CG_LABEL[k]}: it shows ${x.a || 'nothing'}. The correct value is ${x.e}.`;
 }
 function cgFacts(r){
@@ -5987,14 +5989,39 @@ const leafName = p=> String(p || '').split(/\s*[›>]\s*/).filter(Boolean).pop()
 /* The correct values for one listing, everything a catalog specialist asks
    for: GL, product type, search department, ITK, browse node, browse path.
    All from the Master SKU sheet. */
+/* Search department: the page shows a name (Garden & Outdoor), but Amazon's
+   system takes a display_on_website value. "Garden & Outdoor" itself is
+   rejected (case 23760088211, Nov 30 2026). Values are Amazon's display group,
+   read from Keepa (websiteDisplayGroup) on our own listings. Home & Kitchen has
+   two (home, kitchen): use the one our correct listings of the same product
+   type already have. */
+const SD_SYS = {'Garden & Outdoor':'lawn_and_garden_display_on_website',
+  'Pet Supplies':'pet_products_display_on_website',
+  'Health, Household & Baby Care':'health_and_beauty_display_on_website',
+  'Tools & Home Improvement':'home_improvement_display_on_website'};
+const sdGroupOf = x=>{ const m = String(((x.c || {}).sd || {}).note || '').match(/([a-z_]+_display_on_website)/); return m ? m[1] : ''; };
+function sdSys(r){
+  const e = r.exp || {}, sd = e.sd || ((r.c || {}).sd || {}).e || '';
+  if(!sd) return '';
+  const c = (r.c || {}).sd || {};
+  if(c.s === 'match' && sdGroupOf(r)) return sdGroupOf(r);
+  if(SD_SYS[sd]) return SD_SYS[sd];
+  const tally = {};
+  ['US','CA'].forEach(mk=> (cgRows(mk) || []).forEach(x=>{
+    const xc = (x.c || {}).sd || {};
+    if(xc.s === 'match' && (x.exp || {}).sd === sd && (x.exp || {}).pt === e.pt){ const g = sdGroupOf(x); if(g) tally[g] = (tally[g] || 0) + 1; }
+  }));
+  const best = Object.keys(tally).sort((a,b)=> tally[b] - tally[a])[0];
+  return best || (sd === 'Home & Kitchen' ? 'home_display_on_website' : '');
+}
 function cgCorrect(r){
   const e = r.exp || {}, c = r.c || {};
-  return {gl: e.gl || (c.gl || {}).e || '', pt: e.pt || (c.pt || {}).e || '', sd: e.sd || '',
+  return {gl: e.gl || (c.gl || {}).e || '', pt: e.pt || (c.pt || {}).e || '', sd: e.sd || '', sds: sdSys(r),
           itk: e.itk || (c.itk || {}).e || '', node: e.node || (c.node || {}).e || '', path: e.path || (c.path || {}).e || ''};
 }
 function cgCorrectLines(v){
   return [v.gl && `GL: ${v.gl}`, v.pt && `Product type: ${v.pt}`, v.itk && `Item type keyword: ${v.itk}`,
-          v.sd && `Search department: ${v.sd}`, v.node && `Browse node: ${v.node}`, v.path && `Browse path: ${v.path}`].filter(Boolean).join('\n');
+          v.sd && `Search department: ${v.sd}` + (v.sds ? ` (display_on_website value: ${v.sds})` : ''), v.node && `Browse node: ${v.node}`, v.path && `Browse path: ${v.path}`].filter(Boolean).join('\n');
 }
 /* What Amazon shows now, only the parts that are wrong, plus the GL we cannot see */
 function cgNowLines(rows){
@@ -6002,7 +6029,7 @@ function cgNowLines(rows){
   if(c.node && c.node.a && c.node.s !== 'match') L.push(`Browse node: ${c.node.a}`);
   if(c.path && c.path.a && c.path.s !== 'match') L.push(`Browse path: ${c.path.a}`);
   if(c.pt && c.pt.s === 'wrong') L.push(`Product type: ${c.pt.a}`);
-  if(c.sd && c.sd.s === 'wrong') L.push(`Search department: ${c.sd.a}`);
+  if(c.sd && c.sd.s === 'wrong') L.push(`Search department: ${c.sd.a}` + (sdGroupOf(r) ? ` (display_on_website value: ${sdGroupOf(r)})` : ''));
   if(c.itk && (c.itk.s === 'wrong' || c.itk.s === 'missing')) L.push(`Item type keyword: ${c.itk.a || 'none'}`);
   if(c.gl && c.gl.s === 'wrong') L.push(`GL: ${c.gl.a}`);
   return L.join('\n');
@@ -6094,7 +6121,10 @@ function cgPitch(list){
     ['"It is already tied to the correct node."', `The live page still shows ${stopAt}. Please check the browse node the detail page uses, not only the backend value.`]);
   if(deptish){
     const gls = [...new Set(list.map(r=> cgCorrect(r).gl).filter(Boolean))].join(' / ');
-    const sds = [...new Set(list.map(r=> cgCorrect(r).sd).filter(Boolean))].join(' / ');
+    const sds = [...new Set(list.map(r=>{ const v = cgCorrect(r); return v.sd ? v.sd + (v.sds ? ' (' + v.sds + ')' : '') : ''; }).filter(Boolean))].join(' / ');
+    const sysVals = [...new Set(list.map(r=> cgCorrect(r).sds).filter(Boolean))];
+    if(kinds.has('sd') && sysVals.length) ifSay.push(['"That is not a valid value." or "What is the display_on_website value?"',
+      `Please use display_on_website ${sysVals.join(' / ')}. The page then shows ${[...new Set(list.map(r=> cgCorrect(r).sd).filter(Boolean))].join(' / ')} as the search department.`]);
     ifSay.push(['"The search department cannot be changed." or "We cannot change the GL."',
       `Please send it to the catalog team for a manual review. Our catalog says the GL should be ${gls || 'the one above'}${sds ? ' and the search department ' + sds : ''}. They can check the GL and product group on ${one ? 'this ASIN' : 'these ASINs'}.`]);
   }
