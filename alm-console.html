@@ -7720,7 +7720,7 @@ function modPct(id, mk){
     if(id === 'lcBtn'){ if(!LC_US.length || (mk === 'CA' && LC_CA === null)) return null; return withMk2(mk, ()=>{ const r = lcRows().filter(x=> !x.nolive && x.pct !== null && x.pct !== undefined); return r.length ? pct1(r.reduce((t, x)=> t + x.ok, 0), r.reduce((t, x)=> t + x.checked, 0)) : null; }); }   /* Nov 12: share of fields correct, same as the page */
     if(id === 'quickCat'){ if(!CG.length) return null; const r = inStock(cgRows(mk).filter(x=> !x.nolive), mk); return pct1(r.reduce((t, x)=> t + (x.ok || 0), 0), r.reduce((t, x)=> t + (x.checked || 0), 0)); }
     if(id === 'vrBtn'){ if(!VR.length) return null; const r = inStock(vrRows(mk).filter(x=> !x.nolive), mk); return pct1(r.reduce((t, x)=> t + (x.ok || 0), 0), r.reduce((t, x)=> t + (x.checked || 0), 0)); }
-    if(id === 'msBtn'){ if(!MS.length) return null; const r = inStock(msRows(mk), mk).filter(x=> x.checked); return pct1(r.reduce((t, x)=> t + x.ok, 0), r.reduce((t, x)=> t + x.checked, 0)); }
+    if(id === 'msBtn') return null;   // Nov 30 (MJ): Measurements shows no percentage
     if(id === 'stBtn'){ if(mk === 'CA') return null; const sc = stScore(mk); return sc && sc.n ? sc.pct : null; }
     if(id === 'rvBtn'){ const sc = rvScore(mk); return sc ? sc.pct : null; }
     if(id === 'bsBtn'){ if(!BS.length) return null; return bsSyncScore(mk).pct; }
@@ -7728,7 +7728,7 @@ function modPct(id, mk){
   } catch (e) { return null; }
   return null;
 }
-const NAV_MODS = [['xcBtn','Cross Channel'], ['cptBtn','CPT tracker'], ['bbBtn','Buy Box'], ['lpBtn','List Price'], ['stBtn','Strike-through'], ['lcBtn','Listing Copy'], ['quickCat','Category'], ['vrBtn','Variation'], ['msBtn','Measurements'], ['rvBtn','Listing Review'], ['bsBtn','BSR']];
+const NAV_MODS = [['xcBtn','Cross Channel'], ['cptBtn','CPT tracker'], ['bbBtn','Buy Box'], ['lpBtn','List Price'], ['stBtn','Strike-through'], ['lcBtn','Listing Copy'], ['quickCat','Category'], ['vrBtn','Variation'], ['rvBtn','Listing Review'], ['bsBtn','BSR']];
 const NAV_CA = ['bbBtn','lpBtn','lcBtn','quickCat','vrBtn','msBtn','rvBtn','bsBtn'];   // Nov 12: Strike-through and CPT are US only
 // A click on a US or CA badge switches that module's marketplace before it opens
 document.addEventListener('click', e=>{
@@ -8097,10 +8097,9 @@ function renderMeasurements(){
     `<span class="sub">Amazon ${mk} vs the Master SKU sheet, ${all.length} active listings</span>`+
     (MS_META.updated ? `<span class="cpt-live"><i></i>Built ${esc(MS_META.updated)} ET</span>` : '')+
     '</div><div class="cpt-tiles">'+
-      tile('Catalog data correct %', pct === null ? '\u2014' : pct + '%', pct === null ? '' : pcls(pct), pct === null ? 'No Amazon data yet' : `${okN} of ${chk} checks match${oosNote(all.filter(r=> r.checked), mk)}`, 'all')+
       tile('Listings fully correct', `${pick.good.length}<span style="font-size:1rem;color:var(--c-night-mut)"> of ${all.length}</span>`, '', '', 'good')+
       tile('Blank in Plytix', pick.fill.length, pick.fill.length ? 'bad' : 'good', pick.fill.length ? list(pick.fill) : 'Size, weight and packaged weight all filled in', 'fill') + t1('', 'plytix') + t1('', 'size') + t1('', 'weight') + t1('', 'copy')+
-      tile('For supply chain', pick.sc.length, pick.sc.length ? 'warn' : 'good', pick.sc.length ? `Size tier ${pick.tier.length} \u00b7 not in the %` : 'Nothing to send', 'sc')+
+      tile('For supply chain', pick.sc.length, pick.sc.length ? 'warn' : 'good', pick.sc.length ? `Size tier ${pick.tier.length}` : 'Nothing to send', 'sc')+
       tile('No Amazon size yet', pick.nodata.length, pick.nodata.length ? 'warn' : 'good', pick.nodata.length ? 'Keepa sends it with the next daily read' : 'None', 'nodata')+
     '</div></section>'+
     `<div class="why"><b>Size tier:</b> ${fm ? `Fee Preview report ${esc(fm.date)} (${esc(fm.file)})` : 'no Fee Preview report yet.'} \u00b7 New reports go in <a href="https://drive.google.com/drive/folders/1-IWG9GZtQ6zDlQ3tFvQ5l1Kq3AAvuW6O" target="_blank" rel="noopener"><b>ALM Fee Preview Reports</b> (open the folder) \u2197</a></div>`+
@@ -10194,7 +10193,7 @@ function curModPaint(){
 /* Nov 12 (MJ): every module's first tile is its %, the same number as the side menu,
    colored by the one rule. CPT and BSR get the tile they were missing. */
 const SCORE_OF = {xc:['xcBtn','Cross Channel %'], cpt:['cptBtn','CPT OK %'], bb:['bbBtn','Buy Box'], lp:['lpBtn','List Price set %'], lc:['lcBtn','Correct copy %'],
-  category:['quickCat','Category correct %'], vr:['vrBtn','Variation correct %'], ms:['msBtn','Catalog data correct %'],
+  category:['quickCat','Category correct %'], vr:['vrBtn','Variation correct %'],
   st:['stBtn','Strike-through'], rv:['rvBtn','All correct'], bs:['bsBtn','BSR correct %']};
 /* Nov 12 (MJ): one look everywhere. After every render: the same header (module name,
    coverage, one "Checked" date), the same first tile ("<module> %" with "X of Y"),
