@@ -5595,12 +5595,29 @@ let GLX = null;
    (Keepa BSR). Both can show a stuck category when Keepa's node looks right.
    They are flags, not part of the Category correct %. */
 let SIG = null;
+const bpLast = t=> String(t || '').split(/\s*(?:>|\u203a)\s*/).filter(Boolean).pop() || '';
+const bpNorm = t=> String(t || '').toLowerCase().replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+function crumbView(r, cr){
+  if(!cr) return null;
+  if(cr.s === 'ok') return {bad:false, same:false};
+  if(cr.s === 'short') return {bad:true, same:false};
+  const c = r.c || {}, node = c.node || {}, path = c.path || {};
+  const nodeOk = node.s === 'match' || path.shared || path.inNode;
+  // the page ends where Amazon's own path for that node ends
+  const endsSame = !path.a || bpNorm(bpLast(cr.text)) === bpNorm(bpLast(path.a));
+  const same = cr.s === 'other' && nodeOk && endsSame;
+  return {bad: !same, same};
+}
 function cgSig(r){
   const s = SIG && SIG.rows && SIG.rows[r.mk + '|' + r.asin]; if(!s) return {};
   const e = r.exp && r.exp.node ? String(r.exp.node) : '';
   // Ranks today when we have them (Oct 27); the older list also holds past categories
   const cur = s.rank && s.rank.now && Object.keys(s.rank.now).length ? Object.keys(s.rank.now) : (s.rank ? s.rank.cats : []);
-  return {crumb: s.crumb && (s.crumb.s === 'short' || s.crumb.s === 'other') ? s.crumb : null, crumbOk: s.crumb && s.crumb.s === 'ok' ? s.crumb : null,
+  // Dec 1 (MJ): same browse node ID as the Master SKU sheet = correct, even when the
+  // page shows a different path (shared node). Only a breadcrumb that stops short
+  // stays a problem. Always shown with a visible note.
+  const crumb = crumbView(r, s.crumb);
+  return {crumb: crumb && crumb.bad ? s.crumb : null, crumbOk: crumb && !crumb.bad ? s.crumb : null, crumbSame: !!(crumb && crumb.same),
           rank: e && s.rank && cur.length && cur.indexOf(e) === -1 ? Object.assign({}, s.rank, {cats: cur}) : null};
 }
 const GL_KEY = {gl_lawn_and_garden:'lawn', gl_home:'home', gl_kitchen:'kitchen', gl_pet_products:'pet', gl_biss:'biss',
@@ -5725,11 +5742,13 @@ function cgPathCell(r){
   const x = (r.c || {}).path || {}, fmt = t=> esc(String(t || '').replace(/\s*>\s*/g, ' \u203a '));
   const sg = SIG && SIG.rows && SIG.rows[r.mk + '|' + r.asin], cr = sg && sg.crumb;
   const amzBad = CG_BAD.indexOf(x.s) !== -1;
-  const pageBad = cr && (cr.s === 'short' || cr.s === 'other');
+  const cv = crumbView(r, cr), pageBad = cv && cv.bad;
+  const same = !amzBad && ((cv && cv.same) || x.shared || x.inNode);
   const ln = (lab, t, cls, tip)=> `<span class="cgln"${tip ? ` data-tip="${esc(tip)}"` : ''}><span class="cglab">${lab}</span><span class="cgp${cls ? ' ' + cls : ''}">${t}</span></span>`;
   return ln('Master', x.e ? fmt(x.e) : '<span class="mut">blank</span>') +
     ln('Amazon', x.a ? fmt(x.a) : '<span class="mut">\u2014</span>', amzBad ? 'cgbad' : '', x.shared || x.inNode ? (x.note || 'Same browse node: correct') : '') +
-    ln('Page', cr ? fmt(cr.text) + ` <span class="mut">(${esc(shortDate(cr.d))})</span>` : '<span class="mut">not read yet</span>', pageBad ? 'cgbad' : '', cr ? 'Breadcrumb on the product page, read by the daily Cowork check' : 'The daily Cowork page check hasn\u2019t read this page yet');
+    ln('Page', cr ? fmt(cr.text) + ` <span class="mut">(${esc(shortDate(cr.d))})</span>` : '<span class="mut">not read yet</span>', pageBad ? 'cgbad' : '', cr ? 'Breadcrumb on the product page, read by the daily Cowork check' : 'The daily Cowork page check hasn\u2019t read this page yet') +
+    (same ? '<span class="cgshould" style="color:var(--ok,#2f7d4f)">\u2713 Same browse node ID as Master: correct. The path looks different because the node sits in more than one place.</span>' : '');
 }
 function cgCell(x, k, nolive){
   if(nolive) return '<span class="lcchip lc-gray">Not checked yet</span>';
