@@ -1228,7 +1228,7 @@ function wmLinks(sku){
 // Dec 1 (MJ): List Price, Amazon price and Walmart price history (Price_History.gs)
 const PH_SRC = 'https://raw.githubusercontent.com/mjbaguhin/cpc-tracker/main/pricehist.json';
 let PH = null;
-function buildPh(j){ if(!j || !j.amazon){ PH = null; return; } PH = {amazon: {}, walmart: j.walmart || {}, wmFirst: j.wmFirst || '', updated: j.updated || ''}; j.amazon.forEach(r=>{ if(r && r.asin) PH.amazon[r.asin] = r; }); }
+function buildPh(j){ if(!j || !j.amazon){ PH = null; return; } PH = {amazon: {}, walmart: j.walmart || {}, wmFirst: j.wmFirst || '', updated: j.updated || '', cases: j.cases || {}}; j.amazon.forEach(r=>{ if(r && r.asin) PH.amazon[r.asin] = r; }); }
 function buildWm(j){ WM = {}; ((j && j.rows) || []).forEach(r=>{ if(r && r.sku) WM[r.sku] = r; }); WM_META = {updated: (j && j.updated) || '', read: (j && j.read) || '', count: (j && j.count) || 0}; }
 
 // Buy Box per ASIN, written nightly by Buy Box Watch in the CPC Keepa Fetcher project
@@ -9016,6 +9016,63 @@ function stWhy(x, mk){
   if(w.price < list) return {t: `Walmart ${money(w.price)} is below the List Price ${money(list)}`, c: 'lc-bad'};
   return {t: `Walmart ${money(w.price)} is above the List Price ${money(list)}`, c: 'lc-small'};
 }
+/* Dec 1 (MJ): the Reason column. A short verdict first, the dated facts under it in grey,
+   for listings with a small strike-through and listings with none. History comes from
+   pricehist.json (Price_History.gs): Keepa List Price and our Amazon price for 90 days,
+   and Cowork's Walmart readings. Cases come from the "Strike-through Cases" tab. */
+var ST_CASE_DAYS = 14;   // Walmart matched this many days and Amazon still shows no List Price: suggest a case
+function stDaysAgo(d){ const t = Date.parse(String(d).slice(0, 10) + 'T12:00:00Z'); if(isNaN(t)) return null;
+  const n = Date.parse(new Date().toLocaleDateString('en-CA', {timeZone: 'America/New_York'}) + 'T12:00:00Z'); return Math.round((n - t) / 864e5); }
+function stCaseOf(o){ const c = PH && PH.cases; if(!c) return null; return (c[o.asin] || c[o.sku] || [])[0] || null; }
+function stHistory(o){
+  const kh = PH && PH.amazon[o.asin], wh = PH && PH.walmart[o.sku] && PH.walmart[o.sku].h, sd = d=> shortDate(String(d).slice(0, 10));
+  const L = usd(o.list), det = [];
+  let wmOk = false, wmDays = null, amzDays = 0;
+  if(kh){
+    const lh = kh.lh || [];
+    if(lh.length > 1) det.push(`List Price ${usd(lh[lh.length - 1][1])} since ${sd(lh[lh.length - 1][0])} (was ${usd(lh[lh.length - 2][1])})`);
+    else if(lh.length === 1) det.push(`List Price ${usd(lh[0][1])} for the whole 90 days`);
+  }
+  if(o.mk !== 'CA' && PH){
+    if(wh && wh.length){
+      const lastW = wh[wh.length - 1];
+      if(lastW[1] !== null && lastW[1] >= o.list - 0.005){
+        let i = wh.length - 1; while(i > 0 && wh[i - 1][1] !== null && wh[i - 1][1] >= o.list - 0.005) i--;
+        wmOk = true; wmDays = stDaysAgo(wh[i][0]);
+        det.push(`Walmart at or above it since ${i === 0 ? 'at least ' + sd(wh[0][0]) + ' (first reading)' : sd(wh[i][0])}, now ${usd(lastW[1])}`);
+      } else det.push(lastW[1] === null ? 'No Walmart price in the latest reading' : `Walmart ${usd(lastW[1])}, below the List Price`);
+    } else det.push('Not in the Walmart readings');
+  }
+  if(kh){
+    const a = kh.amz || {}, nd = Math.round(a.days || 0); amzDays = a.days || 0;
+    det.push(a.days > 0 ? `Our Amazon price was ${L} or more for ${a.days < 1 ? 'less than a day' : 'about ' + nd + ' day' + (nd === 1 ? '' : 's')} in 90 days${a.last ? ', last on ' + sd(a.last) : ''}`
+                        : `Our Amazon price never reached ${L} in 90 days${a.max ? ' (highest ' + usd(a.max) + ')' : ''}`);
+  }
+  return {det, wmOk, wmDays, amzDays, have: !!kh};
+}
+function stReason(o){
+  if(o.low){
+    const h = stHistory(o), kase = stCaseOf(o);
+    const det = [`Shows Typical price ${usd(o.ref)} (what most customers paid on Amazon in 90 days), not our List Price ${usd(o.list)}`].concat(h.det);
+    const backed = h.wmOk || h.amzDays > 0 || (!h.have && o.wm !== null && o.wm !== undefined && o.wm >= o.list - 0.005);
+    o.caseSuggested = backed && !kase && h.wmDays !== null && h.wmDays >= ST_CASE_DAYS;
+    o.why = kase ? {t: 'Case ' + kase.id + ' open' + (kase.opened ? ' since ' + shortDate(kase.opened) : ''), c: 'lc-small', det, kase}
+          : o.caseSuggested ? {t: 'Should qualify: open a case', c: 'lc-bad', det: det.concat(['Walmart has backed the List Price ' + h.wmDays + ' days and Amazon still shows Typical price'])}
+          : backed ? {t: "Should qualify, Amazon hasn't picked it up yet", c: 'lc-small', det}
+          : {t: 'Nothing backs up the List Price', c: 'lc-bad', det};
+    return;
+  }
+  if(!o.shown && o.why && o.why.c !== 'lc-gray' && o.list > 0){
+    // No strike-through: keep the first reason as the verdict, add the dated history under it
+    const h = stHistory(o), kase = stCaseOf(o);
+    if(h.det.length) o.why.det = h.det;
+    if(kase){ o.why.kase = kase; o.why.det = (o.why.det || []).concat(['Case ' + kase.id + ' open' + (kase.opened ? ' since ' + shortDate(kase.opened) : '')]); }
+    else if(/^Walmart matches/.test(o.why.t) && h.wmDays !== null && h.wmDays >= ST_CASE_DAYS){
+      o.caseSuggested = true;
+      o.why = {t: 'Should qualify: open a case', c: 'lc-bad', det: (o.why.det || []).concat(['Walmart has matched the List Price ' + h.wmDays + ' days and Amazon still shows no strike-through'])};
+    }
+  }
+}
 function rvStrike(F){
   F = F || ST_F;
   const ti = x=> { const i = RV_TIERS.indexOf(x.tier); return i === -1 ? 9 : i; };
@@ -9034,38 +9091,7 @@ function rvStrike(F){
     o.pctNow = o.ref && o.now && o.ref > o.now ? Math.round((1 - o.now / o.ref) * 100) : null;
     o.pctList = o.list && o.now && o.list > o.now ? Math.round((1 - o.now / o.list) * 100) : null;
     o.low = !!o.shown && /^typical/i.test(o.page) && !!o.list && !!o.ref && o.list > o.ref;
-    if(o.low){   // Dec 1 (MJ): why Amazon shows the smaller Typical price instead of our List Price
-      const L = usd(o.list), T = usd(o.ref), sd = d=> shortDate(String(d).slice(0, 10));
-      const kh = PH && PH.amazon[o.asin], wh = PH && PH.walmart[o.sku] && PH.walmart[o.sku].h;
-      let t;
-      if(kh){
-        const lh = kh.lh || [], parts = [`Shows Typical price ${T} (what most customers paid on Amazon in the last 90 days), not our List Price ${L}.`];
-        if(lh.length > 1) parts.push(`List Price ${usd(lh[lh.length - 1][1])} since ${sd(lh[lh.length - 1][0])} (was ${usd(lh[lh.length - 2][1])}).`);
-        else if(lh.length === 1) parts.push(`List Price ${usd(lh[0][1])} for the whole 90 days.`);
-        // Walmart: how long it has been at or above the List Price, from Cowork's readings
-        let wmOk = false;
-        if(wh && wh.length){
-          const lastW = wh[wh.length - 1];
-          if(lastW[1] !== null && lastW[1] >= o.list - 0.005){
-            let i = wh.length - 1; while(i > 0 && wh[i - 1][1] !== null && wh[i - 1][1] >= o.list - 0.005) i--;
-            wmOk = true;
-            parts.push(`Walmart at or above it since ${i === 0 ? 'at least ' + sd(wh[0][0]) + ' (first reading)' : sd(wh[i][0])}, now ${usd(lastW[1])}.`);
-          } else parts.push(lastW[1] === null ? 'No Walmart price in the latest reading.' : `Walmart ${usd(lastW[1])}, below the List Price.`);
-        } else parts.push('Not found in the Walmart readings.');
-        const a = kh.amz || {}, nd = Math.round(a.days || 0);
-        if(a.days > 0) parts.push(`Our Amazon price was ${L} or more for ${a.days < 1 ? 'less than a day' : 'about ' + nd + ' day' + (nd === 1 ? '' : 's')} in the last 90 days${a.last ? ', last on ' + sd(a.last) : ''}.`);
-        else parts.push(`Our Amazon price never reached ${L} in the last 90 days${a.max ? ' (highest ' + usd(a.max) + ')' : ''}.`);
-        parts.push(wmOk || a.days > 0 ? "By Amazon's rule this should qualify, but Amazon hasn't picked it up. Open a case if it stays this way."
-                                       : 'Nothing backs up the List Price, so Amazon uses Typical price.');
-        t = parts.join('\n');
-      } else {
-        const base = `Amazon shows Typical price ${T} (what most customers paid on Amazon in the last 90 days), not our List Price ${L}. `;
-        t = o.wm === null || o.wm === undefined ? base + 'No Walmart price found, so nothing backs up our List Price.'
-          : o.wm < o.list ? base + `Walmart is ${usd(o.wm)}, below our List Price, so it doesn't back it up.`
-          : base + `Walmart is ${usd(o.wm)}, so it should qualify. Amazon hasn't picked it up yet. Open a case if it stays this way.`;
-      }
-      o.why = {t, c: 'lc-bad'};
-    }
+    stReason(o);   // Dec 1 (MJ): verdict first, dated history under it, case suggested or open
     return o;
   });
   if(F.tier) a = a.filter(x=> x.tier === F.tier);
@@ -9092,7 +9118,8 @@ function rvStrikeTable(rows){
       `<div class="p-id"><span>SKU</span>${skuL(x.sku, x.mk || 'US')}${cpy(x.sku)}</div><div class="p-id"><span>ASIN</span>${asinL(x.asin, x.mk || 'US')}${cpy(x.asin)}</div></td>`+
       tierTd(x)+
       `<td>${tag(x)}${x.change && chg[x.change] ? chg[x.change] + (x.was ? `<div class="mut" style="font-size:.7rem">was ${esc(x.was)}</div>` : '') : ''}${x.d ? `<div class="mut" style="font-size:.7rem">checked ${esc(shortDate(String(x.d).slice(0, 10)))}</div>` : ''}</td>`+
-      `<td style="font-size:.8rem;min-width:${x.low ? 300 : 0}px">${x.why ? `<span class="lcchip ${x.why.c}" style="white-space:pre-line;display:inline-block;line-height:1.35;text-align:left">${esc(x.why.t)}</span>` : ''}</td>`+
+      `<td style="font-size:.8rem;min-width:${x.why && x.why.det ? 280 : 0}px">${x.why ? `<span class="lcchip ${x.why.c}" style="white-space:normal">${esc(x.why.t)}</span>` +
+        (x.why.det ? `<div class="mut" style="font-size:.72rem;line-height:1.4;margin-top:4px">${x.why.det.map(esc).join('<br>')}</div>` : '') : ''}</td>`+
       `<td class="num">${money(x.price)}</td><td class="num">${x.pctNow !== null ? x.pctNow + '%' : '\u2014'}</td>`+
       `<td class="num">${x.pctList !== null ? (x.low ? `<span class="lcchip lc-bad">${x.pctList}%</span>` : x.pctList + '%') : '\u2014'}</td><td class="num">${money(x.list)}</td><td class="num">${money(x.wm)}${(x.mk || 'US') === 'US' && WM_META ? wmLinks(x.sku) : ''}</td></tr>`;
   let body = '';
@@ -9104,7 +9131,7 @@ function rvStrikeTable(rows){
       body += `<tr class="gh"><td colspan="12"><b>${esc(k === 'No family' ? 'Not in a variation' : k)}</b> <span class="mut">\u00b7 ${g.length} listing${g.length === 1 ? '' : 's'}</span>${none ? ` <span class="lcchip lc-bad">${none} without a strike-through</span>` : ''}${g.filter(y=> y.low).length ? ` <span class="lcchip lc-bad">${g.filter(y=> y.low).length} low strike-through</span>` : ''}${!none && !g.filter(y=> y.low).length ? ' <span class="lcchip lc-ok">All OK</span>' : ''}</td></tr>` + g.map(tr).join('');
     });
   }
-  return '<table class="cpt-table lc-table"><thead><tr>' + H('product', 'Product') + TIER_TH + H('page', 'Strike-through') + H('why', 'Why not') +
+  return '<table class="cpt-table lc-table"><thead><tr>' + H('product', 'Product') + TIER_TH + H('page', 'Strike-through') + H('why', 'Reason') +
     H('price', 'Our price', 'num') + H('pnow', 'Discount now', 'num') + H('plist', 'At List Price', 'num') + H('list', 'List Price', 'num') + H('wm', 'Walmart', 'num') + '</tr></thead><tbody>' + body + '</tbody></table>';
 }
 const ST_SORT = {product: x=> x.name || x.sku, tier: x=> (TIER_RANK[x.tier] !== undefined ? TIER_RANK[x.tier] : 9), page: x=> x.shown ? 1 : 0, why: x=> x.why ? x.why.t : '~',
@@ -9167,7 +9194,7 @@ function renderStrike(){
     '</div><div class="cpt-tiles">'+
       tile('Strike-through', sc && sc.n ? sc.pct + '%' : '\u2014', pcls(sc && sc.pct), '', 'all')+
       tile('With a strike-through', shown, shown ? 'good' : '', `${lp} List Price \u00b7 ${tp} Typical price` + (sc ? ` \u00b7 ${sc.shown} in the %` : ''), 'shown')+
-      tile('Low strike-through', n(x=> x.low), n(x=> x.low) ? 'bad' : 'good', 'Typical price shown, List Price is higher', 'low')+
+      tile('Low strike-through', n(x=> x.low), n(x=> x.low) ? 'bad' : 'good', n(x=> x.caseSuggested) ? n(x=> x.caseSuggested) + ' case suggested' : '', 'low')+
       tile('No strike-through', none, none ? 'bad' : 'good', sc ? `${sc.n - sc.shown} in the % \u00b7 rest are Tier X or out of stock` : '', 'none')+
       tile('Strike-through history', hist.length, '', RV.strikeHist ? `${hist.filter(x=> x.kind === 'lost').length} lost \u00b7 ${hist.filter(x=> x.kind === 'gained').length} gained` : '', 'hist')+
     '</div></section>';
@@ -9189,12 +9216,12 @@ function renderStrike(){
   [...v.querySelectorAll('#stMk button')].forEach(b=> b.onclick = ()=> set('mk', b.dataset.mk));
   const dl = document.getElementById('stDl'); if(dl) dl.onclick = ()=>{
     const sel = selSet(), use = sel.size ? rows.filter(x=> sel.has((x.mk || 'US') + '|' + x.asin)) : rows;
-    csvSave('strike-through', ['SKU','ASIN','Product','Tier','Strike-through','Why not','Our price','List Price','Walmart','Checked'],
-      use.map(x=> [x.sku, x.asin, x.name || '', x.tier || '', x.shown ? x.page : 'None', x.why ? x.why.t : '', String(x.price || '').replace(/^\s*our price\s*/i, ''), x.list || '', x.wm || '', String(x.d || '').slice(0, 10)])); };
+    csvSave('strike-through', ['SKU','ASIN','Product','Tier','Strike-through','Reason','Our price','List Price','Walmart','Checked'],
+      use.map(x=> [x.sku, x.asin, x.name || '', x.tier || '', x.shown ? x.page : 'None', x.why ? x.why.t + (x.why.det ? '. ' + x.why.det.join('. ') : '') : '', String(x.price || '').replace(/^\s*our price\s*/i, ''), x.list || '', x.wm || '', String(x.d || '').slice(0, 10)])); };
   const cp = document.getElementById('stCopy'); if(cp) cp.onclick = ()=>{
     const m = x=> x === null || x === undefined || x === '' ? 'n/a' : (typeof x === 'number' ? usd(x) : String(x).replace(/^\s*our price\s*/i, ''));
     const t = `Strike-through check ${run ? run.date.slice(0, 10) : ''}: ${rows.length} listing${rows.length === 1 ? '' : 's'}\n` +
-      rows.map(x=> `\u2022 ${x.sku} (Tier ${x.tier || '?'}): ${x.shown ? x.page : 'none'}${x.change === 'lost' ? ' (lost, was ' + x.was + ')' : ''}. Our price ${m(x.price)}, List Price ${m(x.list)}, Walmart ${m(x.wm)}${x.why ? '. Why: ' + x.why.t : ''}`).join('\n');
+      rows.map(x=> `\u2022 ${x.sku} (Tier ${x.tier || '?'}): ${x.shown ? x.page : 'none'}${x.change === 'lost' ? ' (lost, was ' + x.was + ')' : ''}. Our price ${m(x.price)}, List Price ${m(x.list)}, Walmart ${m(x.wm)}${x.why ? '. Reason: ' + x.why.t : ''}`).join('\n');
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>{ cp.textContent = 'Copied'; }).catch(()=> window.prompt('Copy:', t));
   };
 }
