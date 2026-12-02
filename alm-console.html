@@ -8177,7 +8177,7 @@ function renderMeasurements(){
       tile('For supply chain', pick.sc.length, pick.sc.length ? 'warn' : 'good', pick.sc.length ? `Size tier ${pick.tier.length}` : 'Nothing to send', 'sc')+
       tile('No Amazon size yet', pick.nodata.length, pick.nodata.length ? 'warn' : 'good', pick.nodata.length ? 'Keepa sends it with the next daily read' : 'None', 'nodata')+
     '</div></section>'+
-    `<div class="why"><b>Size tier:</b> ${fm ? `Fee Preview report ${esc(fm.date)} (${esc(fm.file)})` : 'no Fee Preview report yet.'} \u00b7 New reports go in <a href="https://drive.google.com/drive/folders/1-IWG9GZtQ6zDlQ3tFvQ5l1Kq3AAvuW6O" target="_blank" rel="noopener"><b>ALM Fee Preview Reports</b> (open the folder) \u2197</a></div>`+
+    `<div class="why"><b>Size tier:</b> ${fm ? `Fee Preview report ${esc(fm.date)} (${esc(fm.file)})` : 'no Fee Preview report yet.'} \u00b7 Get the report: <a href="https://sellercentral.amazon.com/reportcentral/ESTIMATED_FBA_FEES/1" target="_blank" rel="noopener"><b>Seller Central Fee Preview</b> \u2197</a> (Reports, Fulfillment, Fee Preview) \u00b7 New reports go in <a href="https://drive.google.com/drive/folders/1-IWG9GZtQ6zDlQ3tFvQ5l1Kq3AAvuW6O" target="_blank" rel="noopener"><b>ALM Fee Preview Reports</b> (open the folder) \u2197</a></div>`+
     '<div class="cpt-tools"><div class="seg" id="msMk">' + ['US','CA'].map(m=> `<button data-mk="${m}" aria-pressed="${mk === m}">Amazon ${m}</button>`).join('') + '</div>'+
       `<input id="msQ" type="search" placeholder="Search SKU, ASIN or product" value="${esc(MS_F.q)}">`+
       `<button id="msGrp" aria-pressed="${MS_F.group}">Group by parent</button><button id="msSc">Copy list for supply chain</button><button id="msDl">Download</button>`+
