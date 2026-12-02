@@ -1556,11 +1556,28 @@ function catFailing(applyFilters, checkSet){
 
 /* The cache is only bypassed on an explicit refresh. Busting it on every
    load meant re-downloading everything each time the page opened. */
+/* Dec 2 (MJ): test SKUs left out of every module. Add a SKU and its ASIN here to hide it everywhere. */
+const HIDE_SKUS = ['DMRUB-30-R1'], HIDE_ASINS = ['B0GYG5Y92G'];
+function hideTest(x){
+  if(Array.isArray(x)) return x.filter(v=> !(v && typeof v === 'object' && !Array.isArray(v) &&
+    (HIDE_SKUS.indexOf(v.sku) !== -1 || HIDE_SKUS.indexOf(v.usSku) !== -1 || HIDE_ASINS.indexOf(v.asin) !== -1))).map(hideTest);
+  if(x && typeof x === 'object'){
+    Object.keys(x).forEach(k=> {
+      if(HIDE_SKUS.indexOf(k) !== -1 || HIDE_ASINS.some(a=> k === a || k.split('|').indexOf(a) !== -1)) delete x[k];
+      else x[k] = hideTest(x[k]);
+    });
+  }
+  return x;
+}
+function hideTestCsv(t){
+  return String(t).split(/\r?\n/).filter(l=> !HIDE_SKUS.some(s=> l.indexOf(s) === 0 || l.indexOf(','+s+',') !== -1 || l.indexOf('"'+s+'"') !== -1) &&
+    !HIDE_ASINS.some(a=> l.indexOf(a) !== -1)).join('\n');
+}
 async function grab(url, as, fresh){
   const u = fresh ? url + (url.includes('?') ? '&' : '?') + 't=' + Date.now() : url;
   const r = await fetch(u, fresh ? {cache:'no-store'} : {});
   if(!r.ok) throw new Error('HTTP ' + r.status);
-  return as === 'json' ? r.json() : r.text();
+  return as === 'json' ? hideTest(await r.json()) : hideTestCsv(await r.text());
 }
 
 /* Minimal CSV reader. Handles quoted fields, embedded commas, escaped
@@ -7686,7 +7703,7 @@ function renderProducts(){
 const PC_SRC = 'https://raw.githubusercontent.com/mjbaguhin/cpc-tracker/main/productcopy.json';
 let PC = null, PC_LOADING = null;
 function pcLoad(){ if(PC || PC_LOADING) return PC_LOADING || Promise.resolve(PC);
-  const get = u=> fetch(u + '?t=' + Date.now()).then(r=> r.ok ? r.json() : Promise.reject(r.status));
+  const get = u=> fetch(u + '?t=' + Date.now()).then(r=> r.ok ? r.json() : Promise.reject(r.status)).then(hideTest);
   PC_LOADING = get(PC_SRC).then(j=>{ PC = j || {copy:{}};
       const pre = PC.imgPrefix || '';   // image links are stored short ("~...") to keep the file small
       Object.values(PC.copy || {}).forEach(o=> ['img','imgs','life'].forEach(k=>{ if(o[k]) o[k] = o[k].split('~').join(pre); }));
@@ -9015,7 +9032,20 @@ function rvCard(r){
 function wmFresh(){ if(!WM_META || !WM_META.read) return false;
   const today = new Date(new Date().toLocaleString('en-US', {timeZone: 'America/New_York'}));
   return (today - new Date(WM_META.read + 'T12:00:00')) / 86400000 <= 3.5; }
+/* Dec 2 (MJ): Amazon also picks up our own Shopify stores (seedboy.com, Barnyard Designs) to back the
+   List Price. shopify.json lists only live products, with price and whether it is in stock. */
+function stShop(sku, list){ const r = SH[sku]; if(!r || r.price === null || r.price === undefined || !(list > 0)) return null;
+  return {price: r.price, inStock: r.available !== false, backs: r.available !== false && r.price >= list - 0.005, brand: r.brand}; }
 function stWhy(x, mk){
+  const r = stWhy0(x, mk);
+  if(!r || mk === 'CA' || /^(OOS|No List Price|Our price)/.test(r.t)) return r;
+  const k = ((CPT_US) || []).find(z=> z.asin === x.asin) || {}, list = (k.kList !== null && k.kList !== undefined) ? k.kList : x.list;
+  const sh = stShop(x.sku, list); if(!sh || !sh.backs) return r;
+  if(/FBA is back/.test(r.t)) return Object.assign({}, r, {t: r.t + ` (Shopify ${'$' + Number(sh.price).toFixed(2)} backs it meanwhile)`});
+  if(/^Walmart matches/.test(r.t)) return Object.assign({}, r, {t: r.t.replace('; Amazon', ', Shopify too; Amazon')});
+  return {t: `Shopify ${'$' + Number(sh.price).toFixed(2)} (in stock) backs the List Price; Amazon has not picked it up yet`, c: 'lc-small', shop: true, wmWhy: r.t};
+}
+function stWhy0(x, mk){
   if(x.shown) return null;
   const money = v=> '$' + Number(v).toFixed(2);
   if(isOos(x, mk)) return {t: 'OOS', c: 'lc-gray'};
@@ -9031,6 +9061,11 @@ function stWhy(x, mk){
   if(w.status === 'Unpublished') return {t: 'Unpublished on Walmart' + (/pric/i.test(w.reason || '') ? ': Pricing Rule' : w.reason ? ': ' + w.reason.slice(0, 60) : ''), c: 'lc-bad'};
   if(w.status !== 'Published') return {t: `Walmart status: ${w.status}`, c: 'lc-bad'};
   if(w.price === null || w.price === undefined) return {t: 'Walmart price not read', c: 'lc-gray'};
+  // Dec 2 (MJ): without stock on Walmart it is as good as not offered, so it backs nothing
+  if(w.qty === 0){ const f = stockOf(x, 'US');
+    return f !== null && f >= 50 ? {t: `Walmart at 0, but FBA is back to ${f}: set the Walmart quantity again`, c: 'lc-bad'}
+                                 : {t: `On Walmart at ${money(w.price)} but 0 in stock: doesn't count as offered`, c: 'lc-bad'}; }
+  if(w.price >= list - 0.005 && (w.qty === null || w.qty === undefined)) return {t: `Walmart price ${money(w.price)} matches, but Walmart stock not checked yet`, c: 'lc-gray'};
   if(Math.abs(w.price - list) < 0.01) return {t: `Walmart matches the List Price ${money(list)}; Amazon has not picked it up yet`, c: 'lc-small'};
   if(w.price < list) return {t: `Walmart ${money(w.price)} is below the List Price ${money(list)}`, c: 'lc-bad'};
   return {t: `Walmart ${money(w.price)} is above the List Price ${money(list)}`, c: 'lc-small'};
@@ -9046,7 +9081,7 @@ function stCaseOf(o){ const c = PH && PH.cases; if(!c) return null; return (c[o.
 function stHistory(o){
   const kh = PH && PH.amazon[o.asin], wh = PH && PH.walmart[o.sku] && PH.walmart[o.sku].h, sd = d=> shortDate(String(d).slice(0, 10));
   const L = usd(o.list), det = [];
-  let wmOk = false, wmDays = null, amzDays = 0;
+  let wmOk = false, wmDays = null, amzDays = 0, shOk = false, shDays = null;
   if(kh){
     const lh = kh.lh || [];
     if(lh.length > 1) det.push(`List Price ${usd(lh[lh.length - 1][1])} since ${sd(lh[lh.length - 1][0])} (was ${usd(lh[lh.length - 2][1])})`);
@@ -9055,28 +9090,61 @@ function stHistory(o){
   if(o.mk !== 'CA' && PH){
     if(wh && wh.length){
       const lastW = wh[wh.length - 1];
-      if(lastW[1] !== null && lastW[1] >= o.list - 0.005){
-        let i = wh.length - 1; while(i > 0 && wh[i - 1][1] !== null && wh[i - 1][1] >= o.list - 0.005) i--;
+      // Dec 2 (MJ): a Walmart reading only backs the List Price when it also shows stock (qty above 0)
+      const backs = p=> p[1] !== null && p[1] >= o.list - 0.005 && p[3] !== null && p[3] !== undefined && p[3] > 0;
+      if(backs(lastW)){
+        let i = wh.length - 1; while(i > 0 && backs(wh[i - 1])) i--;
         wmOk = true; wmDays = stDaysAgo(wh[i][0]);
-        det.push(`Walmart at or above it since ${i === 0 ? 'at least ' + sd(wh[0][0]) + ' (first reading)' : sd(wh[i][0])}, now ${usd(lastW[1])}`);
-      } else det.push(lastW[1] === null ? 'No Walmart price in the latest reading' : `Walmart ${usd(lastW[1])}, below the List Price`);
+        det.push(`Walmart at or above it with stock since ${i === 0 ? 'at least ' + sd(wh[0][0]) + ' (first reading)' : sd(wh[i][0])}, now ${usd(lastW[1])}, ${lastW[3]} in stock`);
+      } else if(lastW[1] !== null && lastW[1] >= o.list - 0.005)
+        det.push(lastW[3] === 0 ? `Walmart ${usd(lastW[1])} but 0 in stock, so it doesn't count` : `Walmart ${usd(lastW[1])}, stock not checked yet, so it doesn't count yet`);
+      else det.push(lastW[1] === null ? 'No Walmart price in the latest reading' : `Walmart ${usd(lastW[1])}, below the List Price`);
     } else det.push('Not in the Walmart readings');
+    // Dec 2 (MJ): Shopify readings saved daily by Price_History.gs; a point is [date, price, in stock]
+    const sh = stShop(o.sku, o.list), hh = PH.shopify && PH.shopify[o.sku] && PH.shopify[o.sku].h;
+    const shBacks = p=> p[1] !== null && p[1] >= o.list - 0.005 && p[2] !== false;
+    if(sh && sh.backs){
+      let since = '';
+      if(hh && hh.length && shBacks(hh[hh.length - 1])){
+        let i = hh.length - 1; while(i > 0 && shBacks(hh[i - 1])) i--;
+        shDays = stDaysAgo(hh[i][0]); since = ` since ${i === 0 ? 'at least ' + sd(hh[0][0]) + ' (first reading)' : sd(hh[i][0])}`;
+      }
+      det.push(`Shopify at or above it, in stock${since || ' (today)'}, now ${usd(sh.price)}`);
+    } else if(sh) det.push(!sh.inStock ? `Shopify ${usd(sh.price)} but sold out, so it doesn't count` : `Shopify ${usd(sh.price)}, below the List Price`);
+    else if(SH_META) det.push('Not live on Shopify');
+    shOk = !!(sh && sh.backs);
   }
   if(kh){
     const a = kh.amz || {}, nd = Math.round(a.days || 0); amzDays = a.days || 0;
     det.push(a.days > 0 ? `Our Amazon price was ${L} or more for ${a.days < 1 ? 'less than a day' : 'about ' + nd + ' day' + (nd === 1 ? '' : 's')} in 90 days${a.last ? ', last on ' + sd(a.last) : ''}`
                         : `Our Amazon price never reached ${L} in 90 days${a.max ? ' (highest ' + usd(a.max) + ')' : ''}`);
   }
-  return {det, wmOk, wmDays, amzDays, have: !!kh};
+  return {det, wmOk, wmDays, amzDays, shOk, shDays, have: !!kh};
 }
-function stReason(o){
+function stReason(o){ stReason0(o); try { stWmStock(o); } catch(e){} try { stPriceMatch(o); } catch(e){} }
+/* Dec 2 (MJ): Amazon reads our Walmart and Shopify prices for the List Price, so every outside store
+   that has the item live should show the same price as the Amazon List Price. Walmart counts when
+   Published; Shopify counts when the product is live (sold out or not). */
+function stPriceMatch(o){
+  if(o.mk === 'CA' || !(o.list > 0)) return;
+  const L = o.list, m = v=> '$' + Number(v).toFixed(2), off = [], have = [];
+  const w = WM[o.sku]; if(w && w.status === 'Published' && w.price !== null && w.price !== undefined){ have.push('Walmart ' + m(w.price)); if(Math.abs(w.price - L) >= 0.01) off.push('Walmart'); }
+  const h = SH[o.sku]; if(h && h.price !== null && h.price !== undefined){ have.push('Shopify ' + m(h.price) + (h.available === false ? ' (sold out)' : '')); if(Math.abs(h.price - L) >= 0.01) off.push('Shopify'); }
+  if(!off.length) return;
+  o.pm = off;
+  const t = `⚠ Prices don't match: ${have.join(', ')}, Amazon List Price ${m(L)}. Set ${off.join(' and ')} to ${m(L)}`;
+  if(!o.why) o.why = {t: 'Store prices differ', c: 'lc-bad', det: []};
+  o.why.det = (o.why.det || []).concat([t]);
+}
+function stReason0(o){
   if(o.low){
     const h = stHistory(o), kase = stCaseOf(o);
     const det = [`Shows Typical price ${usd(o.ref)} (what most customers paid on Amazon in 90 days), not our List Price ${usd(o.list)}`].concat(h.det);
-    const backed = h.wmOk || h.amzDays > 0 || (!h.have && o.wm !== null && o.wm !== undefined && o.wm >= o.list - 0.005);
-    o.caseSuggested = backed && !kase && h.wmDays !== null && h.wmDays >= ST_CASE_DAYS;
+    const backed = h.wmOk || h.shOk || h.amzDays > 0 || (!h.have && o.wm !== null && o.wm !== undefined && o.wm >= o.list - 0.005);
+    const bd = Math.max(h.wmDays === null ? -1 : h.wmDays, h.shDays === null ? -1 : h.shDays), bw = h.wmDays !== null && h.wmDays >= (h.shDays === null ? -1 : h.shDays) ? 'Walmart' : 'Shopify';
+    o.caseSuggested = backed && !kase && bd >= ST_CASE_DAYS;
     o.why = kase ? {t: 'Case ' + kase.id + ' open' + (kase.opened ? ' since ' + shortDate(kase.opened) : ''), c: 'lc-small', det, kase}
-          : o.caseSuggested ? {t: 'Should qualify: open a case', c: 'lc-bad', det: det.concat(['Walmart has backed the List Price ' + h.wmDays + ' days and Amazon still shows Typical price'])}
+          : o.caseSuggested ? {t: 'Should qualify: open a case', c: 'lc-bad', det: det.concat([bw + ' has backed the List Price ' + bd + ' days and Amazon still shows Typical price'])}
           : backed ? {t: "Should qualify, Amazon hasn't picked it up yet", c: 'lc-small', det}
           : {t: 'Nothing backs up the List Price', c: 'lc-bad', det};
     return;
@@ -9090,7 +9158,21 @@ function stReason(o){
       o.caseSuggested = true;
       o.why = {t: 'Should qualify: open a case', c: 'lc-bad', det: (o.why.det || []).concat(['Walmart has matched the List Price ' + h.wmDays + ' days and Amazon still shows no strike-through'])};
     }
+    else if(o.why.shop && h.shDays !== null && h.shDays >= ST_CASE_DAYS){   // Dec 2: Shopify backed it long enough
+      o.caseSuggested = true;
+      o.why = {t: 'Should qualify: open a case', c: 'lc-bad', det: (o.why.det || []).concat(['Shopify has backed the List Price ' + h.shDays + ' days and Amazon still shows no strike-through'])};
+    }
   }
+}
+/* Dec 2 (MJ): Walmart orders ship from Amazon FBA through MCF, and MJ keeps about 10 units live on
+   Walmart. For a Walmart item that backs the List Price, warn when Walmart is low or FBA has fewer units. */
+function stWmStock(o){
+  if(o.mk === 'CA') return;
+  const w = WM[o.sku]; if(!w || w.status !== 'Published' || w.price === null || w.price === undefined || !(o.list > 0) || w.price < o.list - 0.005) return;
+  const q = w.qty, fba = stockOf(o, 'US'), add = t=> { if(o.why){ o.why.det = (o.why.det || []).concat([t]); o.why.wq = true; } };
+  if(q !== null && q !== undefined && q > 0 && q <= 3) add(`\u26a0 Walmart down to ${q}: top it up before it hits 0`);
+  if(fba !== null && fba < 50 && q !== 0) add(`\u26a0 Only ${fba} in Amazon FBA (under 50): set Walmart to 0 (MCF ships from FBA)`);
+  else if(fba !== null && q !== null && q !== undefined && fba < q) add(`\u26a0 Only ${fba} in FBA but Walmart shows ${q}: lower Walmart to ${fba} or less`);
 }
 function rvStrike(F){
   F = F || ST_F;
@@ -9122,6 +9204,28 @@ function rvStrike(F){
   const rank = x=> x.change === 'lost' ? 0 : !x.shown ? 1 : x.change ? 2 : 3;
   return a.sort((x, y)=> rank(x) - rank(y) || ti(x) - ti(y) || x.fam.localeCompare(y.fam) || x.sku.localeCompare(y.sku));
 }
+/* Dec 2 (MJ): outside store cells for the Strike-through table. Live Walmart (price, stock, status) and
+   Shopify (price, sold out or not), each marked against the Amazon List Price: all stores should match it. */
+function stMatchChip(p, list){ if(p === null || p === undefined || !(list > 0)) return '';
+  return Math.abs(p - list) < 0.01 ? '<span class="lcchip lc-ok" style="font-size:.66rem">= List Price</span>'
+       : `<span class="lcchip lc-bad" style="font-size:.66rem">${p < list ? 'below' : 'above'} List Price</span>`; }
+function stWmCell(x){
+  if((x.mk || 'US') !== 'US') return '\u2014';
+  const w = WM[x.sku], line = t=> `<div class="mut" style="font-size:.7rem">${t}</div>`;
+  if(!w) return (x.wm ? usd(x.wm) : '<span class="mut">Not on Walmart</span>') + (WM_META ? wmLinks(x.sku) : '');
+  let h = w.price !== null && w.price !== undefined ? usd(w.price) : '\u2014';
+  if(w.status !== 'Published') h += line(esc(w.status || 'Not published'));
+  else { h += '<div>' + stMatchChip(w.price, x.list) + '</div>';
+    h += line(w.qty === null || w.qty === undefined ? 'stock not read' : w.qty === 0 ? '<b style="color:#a3261a">0 in stock</b>' : w.qty + ' in stock'); }
+  return h + wmLinks(x.sku);
+}
+function stShCell(x){
+  if((x.mk || 'US') !== 'US') return '\u2014';
+  if(!SH_META) return '<span class="mut">not read</span>';
+  const h = SH[x.sku]; if(!h) return '<span class="mut">Not on Shopify</span>';
+  return (h.price !== null && h.price !== undefined ? usd(h.price) : '\u2014') + '<div>' + stMatchChip(h.price, x.list) + '</div>' +
+    `<div class="mut" style="font-size:.7rem">${h.available === false ? '<b style="color:#a3261a">sold out</b>' : 'in stock'}${h.brand ? ' \u00b7 ' + esc(h.brand) : ''}</div>`;
+}
 function rvStrikeTable(rows){
   // Nov 12 (MJ): the standard table: fixed header and first column, tick boxes, families collapsed
   const money = v=>{ if(v === null || v === undefined || v === '') return '\u2014'; if(typeof v === 'number') return usd(v);
@@ -9140,21 +9244,21 @@ function rvStrikeTable(rows){
       `<td style="font-size:.8rem;min-width:${x.why && x.why.det ? 280 : 0}px">${x.why ? `<span class="lcchip ${x.why.c}" style="white-space:normal">${esc(x.why.t)}</span>` +
         (x.why.det ? `<div class="mut" style="font-size:.72rem;line-height:1.4;margin-top:4px">${x.why.det.map(esc).join('<br>')}</div>` : '') : ''}</td>`+
       `<td class="num">${money(x.price)}</td><td class="num">${x.pctNow !== null ? x.pctNow + '%' : '\u2014'}</td>`+
-      `<td class="num">${x.pctList !== null ? (x.low ? `<span class="lcchip lc-bad">${x.pctList}%</span>` : x.pctList + '%') : '\u2014'}</td><td class="num">${money(x.list)}</td><td class="num">${money(x.wm)}${(x.mk || 'US') === 'US' && WM_META ? wmLinks(x.sku) : ''}</td></tr>`;
+      `<td class="num">${x.pctList !== null ? (x.low ? `<span class="lcchip lc-bad">${x.pctList}%</span>` : x.pctList + '%') : '\u2014'}</td><td class="num">${money(x.list)}</td><td class="num">${stWmCell(x)}</td><td class="num">${stShCell(x)}</td></tr>`;
   let body = '';
   if(ST_F.sort) body = rows.map(tr).join('');
   else {
     const fams = {}; rows.forEach(x=> (fams[x.fam] = fams[x.fam] || []).push(x));
     Object.keys(fams).sort((a, b)=> (a === 'No family') - (b === 'No family') || a.localeCompare(b)).forEach(k=>{
       const g = fams[k], none = g.filter(y=> !y.shown).length;
-      body += `<tr class="gh"><td colspan="12"><b>${esc(k === 'No family' ? 'Not in a variation' : k)}</b> <span class="mut">\u00b7 ${g.length} listing${g.length === 1 ? '' : 's'}</span>${none ? ` <span class="lcchip lc-bad">${none} without a strike-through</span>` : ''}${g.filter(y=> y.low).length ? ` <span class="lcchip lc-bad">${g.filter(y=> y.low).length} low strike-through</span>` : ''}${!none && !g.filter(y=> y.low).length ? ' <span class="lcchip lc-ok">All OK</span>' : ''}</td></tr>` + g.map(tr).join('');
+      body += `<tr class="gh"><td colspan="13"><b>${esc(k === 'No family' ? 'Not in a variation' : k)}</b> <span class="mut">\u00b7 ${g.length} listing${g.length === 1 ? '' : 's'}</span>${none ? ` <span class="lcchip lc-bad">${none} without a strike-through</span>` : ''}${g.filter(y=> y.low).length ? ` <span class="lcchip lc-bad">${g.filter(y=> y.low).length} low strike-through</span>` : ''}${!none && !g.filter(y=> y.low).length ? ' <span class="lcchip lc-ok">All OK</span>' : ''}</td></tr>` + g.map(tr).join('');
     });
   }
   return '<table class="cpt-table lc-table"><thead><tr>' + H('product', 'Product') + TIER_TH + H('page', 'Strike-through') + H('why', 'Reason') +
-    H('price', 'Our price', 'num') + H('pnow', 'Discount now', 'num') + H('plist', 'At List Price', 'num') + H('list', 'List Price', 'num') + H('wm', 'Walmart', 'num') + '</tr></thead><tbody>' + body + '</tbody></table>';
+    H('price', 'Our price', 'num') + H('pnow', 'Discount now', 'num') + H('plist', 'At List Price', 'num') + H('list', 'List Price', 'num') + H('wm', 'Walmart', 'num') + H('sh', 'Shopify', 'num') + '</tr></thead><tbody>' + body + '</tbody></table>';
 }
 const ST_SORT = {product: x=> x.name || x.sku, tier: x=> (TIER_RANK[x.tier] !== undefined ? TIER_RANK[x.tier] : 9), page: x=> x.shown ? 1 : 0, why: x=> x.why ? x.why.t : '~',
-  price: x=>{ const m = String(x.price || '').match(/[\d.]+/); return m ? +m[0] : -1; }, list: x=> x.list || -1, wm: x=> x.wm || -1, pnow: x=> x.pctNow === null ? -1 : x.pctNow, plist: x=> x.pctList === null ? -1 : x.pctList,
+  price: x=>{ const m = String(x.price || '').match(/[\d.]+/); return m ? +m[0] : -1; }, list: x=> x.list || -1, wm: x=>{ const w = WM[x.sku]; return w && w.price !== null && w.price !== undefined ? w.price : (x.wm || -1); }, sh: x=>{ const h = SH[x.sku]; return h && h.price !== null && h.price !== undefined ? h.price : -1; }, pnow: x=> x.pctNow === null ? -1 : x.pctNow, plist: x=> x.pctList === null ? -1 : x.pctList,
   usstock: x=>{ const v = stockOf(x, 'US'); return v === null ? -1 : v; }, castock: x=>{ const v = stockOf(x, 'CA'); return v === null ? -1 : v; }};
 /* Strike-through history (Nov 12): every change seen on a product page, all time, from
    the weekly check and the daily Tier A and B check (review.json strikeHist). */
@@ -9235,12 +9339,12 @@ function renderStrike(){
   [...v.querySelectorAll('#stMk button')].forEach(b=> b.onclick = ()=> set('mk', b.dataset.mk));
   const dl = document.getElementById('stDl'); if(dl) dl.onclick = ()=>{
     const sel = selSet(), use = sel.size ? rows.filter(x=> sel.has((x.mk || 'US') + '|' + x.asin)) : rows;
-    csvSave('strike-through', ['SKU','ASIN','Product','Tier','Strike-through','Reason','Our price','List Price','Walmart','Checked'],
-      use.map(x=> [x.sku, x.asin, x.name || '', x.tier || '', x.shown ? x.page : 'None', x.why ? x.why.t + (x.why.det ? '. ' + x.why.det.join('. ') : '') : '', String(x.price || '').replace(/^\s*our price\s*/i, ''), x.list || '', x.wm || '', String(x.d || '').slice(0, 10)])); };
+    csvSave('strike-through', ['SKU','ASIN','Product','Tier','Strike-through','Reason','Our price','List Price','Walmart','Walmart stock','Shopify','Shopify in stock','Checked'],
+      use.map(x=> [x.sku, x.asin, x.name || '', x.tier || '', x.shown ? x.page : 'None', x.why ? x.why.t + (x.why.det ? '. ' + x.why.det.join('. ') : '') : '', String(x.price || '').replace(/^\s*our price\s*/i, ''), x.list || '', (WM[x.sku] && WM[x.sku].price) || x.wm || '', WM[x.sku] && WM[x.sku].qty !== null && WM[x.sku].qty !== undefined ? WM[x.sku].qty : '', SH[x.sku] ? SH[x.sku].price : '', SH[x.sku] ? (SH[x.sku].available === false ? 'No' : 'Yes') : '', String(x.d || '').slice(0, 10)])); };
   const cp = document.getElementById('stCopy'); if(cp) cp.onclick = ()=>{
     const m = x=> x === null || x === undefined || x === '' ? 'n/a' : (typeof x === 'number' ? usd(x) : String(x).replace(/^\s*our price\s*/i, ''));
     const t = `Strike-through check ${run ? run.date.slice(0, 10) : ''}: ${rows.length} listing${rows.length === 1 ? '' : 's'}\n` +
-      rows.map(x=> `\u2022 ${x.sku} (Tier ${x.tier || '?'}): ${x.shown ? x.page : 'none'}${x.change === 'lost' ? ' (lost, was ' + x.was + ')' : ''}. Our price ${m(x.price)}, List Price ${m(x.list)}, Walmart ${m(x.wm)}${x.why ? '. Reason: ' + x.why.t : ''}`).join('\n');
+      rows.map(x=> `\u2022 ${x.sku} (Tier ${x.tier || '?'}): ${x.shown ? x.page : 'none'}${x.change === 'lost' ? ' (lost, was ' + x.was + ')' : ''}. Our price ${m(x.price)}, List Price ${m(x.list)}, Walmart ${m((WM[x.sku] && WM[x.sku].price) || x.wm)}, Shopify ${m(SH[x.sku] ? SH[x.sku].price : null)}${x.why ? '. Reason: ' + x.why.t : ''}`).join('\n');
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>{ cp.textContent = 'Copied'; }).catch(()=> window.prompt('Copy:', t));
   };
 }
@@ -9802,8 +9906,8 @@ function chrome(){
   }
   if(PR.length){
     const nPr = prRows().filter(r=> r.chk.length).length;
-    if(MS.length){ const nMs = ['US','CA'].reduce((t, m)=> t + msRows(m).filter(r=> r.bad.length).length, 0);
-      document.getElementById('msBtn').innerHTML = 'Measurements' + (nMs ? `<span class="badge">${nMs}</span>` : ''); }
+    // Dec 2 (MJ): no count on Measurements in the side panel
+    if(MS.length) document.getElementById('msBtn').innerHTML = 'Measurements';
     document.getElementById('prBtn').innerHTML = 'Master SKU' + (nPr ? `<span class="badge">${nPr}</span>` : '');
   }
   if(BS.length){
