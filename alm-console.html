@@ -3690,7 +3690,7 @@ function cptRowHtml0(r){
 function wireCpt(v, all){
   wireSort(v, CPT_F, renderCpt);
   mk2Wire(v);
-  { const cdl = v.querySelector('button[data-dl]'); if(cdl) cdl.onclick = ()=> dlCpt(CPT_SHOWN); }
+  { const cdl = v.querySelector('button[data-dl]'); if(cdl){ cdl.onclick = ()=> dlCpt(CPT_SHOWN); cdl.textContent = 'Download listings'; cdl.title = 'Saves the listings in the table above (the tile you picked), not the moves'; } }
 
   [...v.querySelectorAll('#cptSeg button')].forEach(b=> b.onclick = ()=>{ CPT_F.show = b.dataset.show; CPT_F.hist = false; renderCpt(); });
   [...v.querySelectorAll('.bbtile[data-tshow]')].forEach(t=>{ const go = ()=>{ if(t.dataset.tshow === 'hist'){ CPT_F.hist = !CPT_F.hist; renderCpt(); return; } CPT_F.show = t.dataset.tshow; CPT_F.hist = false; renderCpt();
@@ -4038,8 +4038,13 @@ function cptHistHtml(){
     tile('CPT gone', n('gone'), '', 'No CPT anymore', 'gone')+
     '</div><div class="cpt-tools">'+
       '<div class="seg" id="hDays">' + [[0, 'All time'], [7, '7 days'], [30, '30 days'], [90, '90 days']].map(dd=> `<button data-days="${dd[0]}" aria-pressed="${CPT_H.days === dd[0]}">${dd[1]}</button>`).join('') + '</div>'+
-      `<button id="hBySku" aria-pressed="${CPT_H.bySku}">Group by listing</button>${CPT_H.bySku ? `<button id="hAll">${CPT_H.closed && CPT_H.closed.size ? 'Expand all' : 'Collapse all'}</button>` : ''}<button id="cptLog">Our price changes</button><button id="hDl">Download</button>`+
+      `<button id="hBySku" aria-pressed="${CPT_H.bySku}">Group by listing</button>${CPT_H.bySku ? `<button id="hAll">${CPT_H.closed && CPT_H.closed.size ? 'Expand all' : 'Collapse all'}</button>` : ''}<button id="cptLog">Our price changes</button><button id="hDl" title="Saves the moves in this table, with the filters you picked">Download moves</button>`+
       `<span class="count">${L.length} moves</span></div>`;
+  // Dec 3 (MJ): Download moves saves exactly what this table shows (View bar filters, period, tile, search, grouping)
+  { let ord = L;
+    if(CPT_H.bySku){ const g = {}; L.forEach(x=> (g[x.r.asin] = g[x.r.asin] || []).push(x));
+      ord = [].concat(...Object.keys(g).sort((a,b)=> g[b].length - g[a].length || (g[a][0].d < g[b][0].d ? 1 : -1)).map(a=> g[a])); }
+    CPT_H.shown = ord.map(x=> ({x, lp: lp(x), tg: tg(x)})); }
   if(!L.length) html += `<div class="cpt-empty"><b>No CPT moves</b>${all.length ? 'Pick another filter.' : 'Nothing moved in this period.'}</div>`;
   else {
     html += '<table class="cpt-table"><thead><tr><th>When</th><th>SKU</th><th>Product</th><th class="c">Move</th><th class="num">From</th><th class="num">To</th><th class="num">Change</th><th class="num">Our price</th><th class="num">List Price</th><th class="num" title="Our usual sale price for this size (the price we aim to sell at)">Target price</th><th class="num">CPT now</th></tr></thead><tbody>';
@@ -4065,8 +4070,11 @@ function cptHistWire(v){
   v.querySelectorAll('tr.hgh').forEach(tr=> tr.onclick = ()=>{ const a = tr.dataset.hg; CPT_H.closed.has(a) ? CPT_H.closed.delete(a) : CPT_H.closed.add(a); renderCpt(); });
   const ha = document.getElementById('hAll');
   if(ha) ha.onclick = ()=>{ if(CPT_H.closed.size) CPT_H.closed.clear(); else v.querySelectorAll('tr.hgh').forEach(tr=> CPT_H.closed.add(tr.dataset.hg)); renderCpt(); };
-  const dl = document.getElementById('hDl'); if(dl) dl.onclick = ()=> csvSave('cpt-history-' + CPT_H.days + 'd', ['When (ET)','SKU','ASIN','Product','Move','From','To','Change','Our price','CPT now'],
-    cptHistory().filter(x=> !CPT_H.dir || x.kind === CPT_H.dir).map(x=> [x.d, x.r.sku, x.r.asin, x.r.name, x.kind, x.from, x.to, x.from !== null && x.to !== null ? Math.round((x.to - x.from) * 100) / 100 : '', x.ours ?? '', x.r.cpt ?? '']));
+  const KN = {down: 'Down', up: 'Up', new: 'New CPT', gone: 'CPT gone'}, nv = v=> v === null || v === undefined ? '' : v;
+  const dl = document.getElementById('hDl'); if(dl) dl.onclick = ()=> csvSave('cpt-moves-' + (CPT_H.dir || 'all') + '-' + (CPT_H.days ? CPT_H.days + 'd' : 'alltime'),
+    ['When (ET)','SKU','ASIN','Product','Move','From','To','Change','Change %','Our price','List Price','Target price','CPT now'],
+    (CPT_H.shown || []).map(o=>{ const x = o.x, c = x.from !== null && x.to !== null ? Math.round((x.to - x.from) * 100) / 100 : '';
+      return [x.d, x.r.sku, x.r.asin, x.r.name, KN[x.kind] || x.kind, nv(x.from), nv(x.to), c, c !== '' && x.from ? Math.round(c / x.from * 100) + '%' : '', nv(x.ours), nv(o.lp), nv(o.tg), nv(x.r.cpt)]; }));
 }
 function openChangeLog(){
   const log = changeLog(30), d = document.getElementById('detail');
