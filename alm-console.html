@@ -5783,7 +5783,9 @@ function cgCell(x, k, nolive){
   const tip = x.note ? ` data-tip="${esc(x.note)}"` : '';
   if(x.shared || x.inNode) return `<span${tip}>${val(x.e || x.a)} <span class="mut" style="font-size:.7rem">\u24d8 ${x.shared ? 'shared node' : 'correct node'}</span></span>`;
   if(x.s === 'match') return `<span${tip}>${val(x.e || x.a)}</span>`;
-  if(CG_BAD.indexOf(x.s) !== -1) return `<span${tip}>${val(x.a || '(blank on Amazon)', 'cgbad')}<span class="cgshould">should be: ${fmt(x.e || '\u2014')}</span></span>`;
+  // Dec 7 (MJ): for GL also show the GL code to ask Amazon for, e.g. Lawn & Patio (gl_lawn_and_garden)
+  const glCode = k === 'gl' && x.e ? Object.keys(GL_KEY).find(c=> GL_KEY[c] === glKeyOf(x.e)) : '';
+  if(CG_BAD.indexOf(x.s) !== -1) return `<span${tip}>${val(x.a || '(blank on Amazon)', 'cgbad')}<span class="cgshould">should be: ${fmt(x.e || '\u2014')}${glCode ? ` <b>(${glCode})</b>` : ''}</span></span>`;
   if(x.s === 'blank') return `<span${tip}>${val(x.a || '\u2014')}<span class="cgshould" style="color:#b7791f">Master SKU is blank</span></span>`;
   if(x.s === 'unknown' || x.s === 'cantread') return `<span${tip}>${x.e ? val(x.e, 'mut') : '<span class="mut">\u2014</span>'}<span class="cgshould">can\u2019t check on Amazon</span></span>`;
   return `<span class="mut"${tip}>${x.a ? fmt(x.a) : '\u2014'}</span>`;
