@@ -9049,7 +9049,6 @@ function stWhy(x, mk){
   if(!r || mk === 'CA' || /^(OOS|No List Price|Our price)/.test(r.t)) return r;
   const k = ((CPT_US) || []).find(z=> z.asin === x.asin) || {}, list = (k.kList !== null && k.kList !== undefined) ? k.kList : x.list;
   const sh = stShop(x.sku, list); if(!sh || !sh.backs) return r;
-  if(/FBA is back/.test(r.t)) return Object.assign({}, r, {t: r.t + ` (Shopify ${'$' + Number(sh.price).toFixed(2)} backs it meanwhile)`});
   if(/^Walmart matches/.test(r.t)) return Object.assign({}, r, {t: r.t.replace('; Amazon', ', Shopify too; Amazon')});
   return {t: `Shopify ${'$' + Number(sh.price).toFixed(2)} (in stock) backs the List Price; Amazon has not picked it up yet`, c: 'lc-small', shop: true, wmWhy: r.t};
 }
@@ -9070,9 +9069,8 @@ function stWhy0(x, mk){
   if(w.status !== 'Published') return {t: `Walmart status: ${w.status}`, c: 'lc-bad'};
   if(w.price === null || w.price === undefined) return {t: 'Walmart price not read', c: 'lc-gray'};
   // Dec 2 (MJ): without stock on Walmart it is as good as not offered, so it backs nothing
-  if(w.qty === 0){ const f = stockOf(x, 'US');
-    return f !== null && f >= 50 ? {t: `Walmart at 0, but FBA is back to ${f}: set the Walmart quantity again`, c: 'lc-bad'}
-                                 : {t: `On Walmart at ${money(w.price)} but 0 in stock: doesn't count as offered`, c: 'lc-bad'}; }
+  // Dec 5 (MJ): Walmart stock syncs from Shopify (MCF) now, so 0 just means out of stock, nothing to set by hand
+  if(w.qty === 0) return {t: `On Walmart at ${money(w.price)} but 0 in stock: doesn't count as offered`, c: 'lc-bad'};
   if(w.price >= list - 0.005 && (w.qty === null || w.qty === undefined)) return {t: `Walmart price ${money(w.price)} matches, but Walmart stock not checked yet`, c: 'lc-gray'};
   if(Math.abs(w.price - list) < 0.01) return {t: `Walmart matches the List Price ${money(list)}; Amazon has not picked it up yet`, c: 'lc-small'};
   if(w.price < list) return {t: `Walmart ${money(w.price)} is below the List Price ${money(list)}`, c: 'lc-bad'};
@@ -9129,7 +9127,8 @@ function stHistory(o){
   }
   return {det, wmOk, wmDays, amzDays, shOk, shDays, have: !!kh};
 }
-function stReason(o){ stReason0(o); try { stWmStock(o); } catch(e){} try { stPriceMatch(o); } catch(e){} }
+// Dec 5 (MJ): Walmart stock now syncs from Shopify (MCF), so no Walmart stock actions (stWmStock no longer runs)
+function stReason(o){ stReason0(o); try { stPriceMatch(o); } catch(e){} }
 /* Dec 2 (MJ): Amazon reads our Walmart and Shopify prices for the List Price, so every outside store
    that has the item live should show the same price as the Amazon List Price. Walmart counts when
    Published; Shopify counts when the product is live (sold out or not). */
