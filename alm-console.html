@@ -1091,6 +1091,7 @@ main:has(.pw-wrap),#cptView:has(.pw-wrap) *:has(> .pw-wrap){min-width:0}
 .pw-ok{color:#127a3e;font-weight:600}.pw-bad{color:#b42318;font-weight:600}
 .pw-should{font-size:.72rem;color:var(--muted,#667085)}
 @media (prefers-color-scheme:dark){.pw-chip{color:#101828}.pw-table thead th,.pw-table thead .pw-prod{color:#101828}.pw-ok{color:#4ade80}.pw-bad{color:#f87171}}
+.wfs-chip{display:inline-block;font:700 .62rem/1.25 system-ui,sans-serif;letter-spacing:.02em;color:#fff;background:#0071dc;border-radius:4px;padding:0 .3rem;vertical-align:1px;margin-left:.15rem;cursor:help}
 </style>
 </head>
 <body>
@@ -2312,7 +2313,13 @@ document.addEventListener('click', e=>{ if(e.target && e.target.id === 'scSet') 
 function skuL(v, mk){
   v = String(v || '').trim(); if(!v) return '';
   return `<a class="idl" href="${scInvUrl(v, mk)}" target="_blank" rel="noopener" title="Open in Manage Inventory">${esc(v)}</a>` +
-    (varFalse(v) ? ' <span class="lcchip lc-small" title="Amazon Variation is False in the Master SKU sheet: this child was detached from its parent">Variation: False</span>' : '');
+    (varFalse(v) ? ' <span class="lcchip lc-small" title="Amazon Variation is False in the Master SKU sheet: this child was detached from its parent">Variation: False</span>' : '') + wfsChip(v);
+}
+/* Dec 8 (MJ): a small WFS mark on every SKU that Walmart fulfills (Walmart Fulfillment Services).
+   Live only: from walmart.json, the Morning Run's read of Seller Center (Fulfillment column). */
+function wfsChip(v){
+  const w = WM && WM[v];
+  return w && w.ful === 'WFS' ? ` <span class="wfs-chip" title="Walmart WFS: Walmart fulfills this item (Seller Center, read ${esc(w.d || '')})">WFS</span>` : '';
 }
 /* A child under a Parent SKU whose Amazon Variation is False (MJ, Oct 30): when she
    detaches a child she sets Amazon Variation to False and clears the Parent ASIN, so
