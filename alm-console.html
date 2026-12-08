@@ -1070,6 +1070,27 @@ a.idl:hover{color:var(--accent);border-bottom-style:solid}
 .fr-p{display:inline-block;border-radius:6px;padding:.1rem .5rem;font-size:.76rem;font-weight:600;margin:.05rem 0}
 .fr-d{background:#fde8e8;color:#b91c1c}.fr-o{background:#e7f6ec;color:#15803d}.fr-l{background:#e8f0fe;color:#1e40af}
 #cptView .fr-fam td{background:#eef4ff;cursor:pointer}
+/* Dec 8: Master SKU wide table */
+.pw-bar{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;margin:.35rem 0}
+.pw-l{font-size:.75rem;color:var(--muted,#667085);font-weight:600;margin-right:.2rem}
+.pw-view{border:1px solid var(--line,#d0d5dd);background:var(--card,#fff);border-radius:7px;padding:.25rem .6rem;cursor:pointer;font:inherit;font-size:.8rem;color:inherit}
+.pw-view.on{background:#2f5ea8;color:#fff;border-color:#2f5ea8}
+.pw-chip{border:1px solid #cfd4dc;background:var(--gc);color:#1d2939;border-radius:99px;padding:.2rem .6rem;cursor:pointer;font:inherit;font-size:.78rem;font-weight:600}
+.pw-chip.off{background:transparent;color:#98a2b3;text-decoration:line-through}
+.pw-wrap{overflow:auto;max-height:75vh;max-width:100%;width:100%;border:1px solid var(--line,#e4e7ec);border-radius:10px}
+#cptView:has(.pw-wrap){min-width:0;max-width:100%;overflow:hidden}
+main:has(.pw-wrap),#cptView:has(.pw-wrap) *:has(> .pw-wrap){min-width:0}
+.pw-table{border-collapse:separate;border-spacing:0}
+.pw-table th,.pw-table td{white-space:nowrap}
+.pw-table thead th{position:sticky;top:0;z-index:2;color:#344054}
+.pw-table thead tr:nth-child(2) th{top:2rem}
+.pw-table th.pw-g{text-transform:uppercase;font-size:.7rem;letter-spacing:.04em;border-left:2px solid var(--card,#fff);height:2rem}
+.pw-table .pw-prod{position:sticky;left:0;z-index:1;background:var(--card,#fff);min-width:14rem;border-right:2px solid var(--line,#e4e7ec)}
+.pw-table thead .pw-prod{z-index:4;background:#f9fafb}
+.pw-table tr.gh .pw-ghl{background:#f2f4f7}
+.pw-ok{color:#127a3e;font-weight:600}.pw-bad{color:#b42318;font-weight:600}
+.pw-should{font-size:.72rem;color:var(--muted,#667085)}
+@media (prefers-color-scheme:dark){.pw-chip{color:#101828}.pw-table thead th,.pw-table thead .pw-prod{color:#101828}.pw-ok{color:#4ade80}.pw-bad{color:#f87171}}
 </style>
 </head>
 <body>
@@ -7600,11 +7621,82 @@ function renderXc(){
 }
 let XC_VIEW = [];
 function prSt(){ const v = PR_F.status; return Array.isArray(v) ? v : (v ? [v] : []); }
+/* Dec 8 (MJ): the Master SKU page shows the columns of every module in one table,
+   in color groups, with ready views and group on/off chips (kept per browser).
+   Each module's own data is used as it is, so a value here always matches its module. */
+const PR_GRP = [['stock','Stock & status','#e8f3ec'], ['price','Price','#eef2fb'], ['cpt','CPT','#fbefe6'], ['bb','Buy Box','#f3eefb'],
+  ['cat','Category','#e9f5f6'], ['copy','Listing copy','#f7f4e6'], ['var','Variation','#fdeef3'], ['rate','Ratings & BSR','#eef6e9'],
+  ['meas','Measurements','#f1f1f1'], ['chan','Walmart & Shopify','#e6f0fb']];
+const PR_VIEWS = [['all','Everything',''], ['price','Pricing & Buy Box','stock,price,cpt,bb,chan'], ['health','Catalog health','cat,copy,var'], ['size','Stock, ratings & size','stock,rate,meas']];
+let PR_ON = (()=>{ try { const v = JSON.parse(localStorage.getItem('prCols') || 'null'); if(Array.isArray(v) && v.length) return v; } catch(e){} return PR_GRP.map(g=> g[0]); })();
+function prOnSave(){ try { localStorage.setItem('prCols', JSON.stringify(PR_ON)); } catch(e){} }
+function prCtx(mk){
+  const by = (arr, f)=>{ const m = {}; (arr || []).forEach(r=>{ if(r && r.asin && (!f || f(r))) m[r.asin] = r; }); return m; };
+  const safe = fn=>{ try { return fn(); } catch(e){ return []; } };
+  const two = safe(()=> withMk2(mk, ()=> ({cpt: cptRows(), bb: bbRows()}))) || {};
+  return {cpt: by(two.cpt), bb: by(two.bb), cg: by(safe(()=> cgRows(mk))), lc: by(mk === 'CA' ? (LC_CA || []) : LC_US),
+          vr: by(safe(()=> vrRows(mk))), bs: by(safe(()=> bsRows(mk))), ms: by(safe(()=> msRows(mk)))};
+}
+const PR_M = v=> v === null || v === undefined || v === '' ? null : Number(v);
+const prOk = t=> `<span class="pw-ok">${t}</span>`, prBad = (t, tip)=> `<span class="pw-bad"${tip ? ` data-tip="${esc(tip)}"` : ''}>${t}</span>`, prNo = (t)=> `<span class="mut">${t || '—'}</span>`;
+const PR_COPY_OK = ['match','hidden','cantread','rulesok'];
+function prCgCell(x, k){ const c = x && x.c && x.c[k]; if(!c) return prNo();
+  const a = esc(String(c.a === undefined || c.a === null || c.a === '' ? '(blank)' : c.a));
+  if(CG_BAD.indexOf(c.s) === -1) return c.s === 'match' ? prOk(a) : `<span>${a}</span>`;
+  const code = k === 'gl' && c.e ? Object.keys(GL_KEY).find(g=> GL_KEY[g] === glKeyOf(c.e)) : '';
+  return prBad(a) + `<div class="pw-should">should be: ${esc(String(c.e || '—'))}${code ? ' (' + code + ')' : ''}</div>`; }
+function prVrCell(x, k){ const c = x && x.c && x.c[k]; if(!c || c.s === 'na') return prNo();
+  return c.s === 'match' ? prOk('OK') : VR_BAD.indexOf(c.s) !== -1 ? prBad('Wrong', c.note || ((c.e || '') + ' vs ' + (c.a || ''))) : prNo(esc(c.s)); }
+const prList = r=> PR_F.mk === 'CA' ? null : PR_M(r.list);
+const prVsList = (p, r)=>{ const l = prList(r); if(p === null || !l) return ''; return Math.abs(p - l) < 0.01 ? ' ' + prOk('= List') : ' ' + prBad(p < l ? 'below List' : 'above List'); };
+// [group, sort key, label, class, cell(r), sort value(r)]
+const PR_COLS = [
+  ['stock','usstock','US stock','num', r=> r.us === null || r.us === undefined ? prNo() : r.us > 0 ? bsInt(r.us) : '<span class="oos">OOS</span>', r=> r.us],
+  ['stock','castock','CA stock','num', r=> r.ca === null || r.ca === undefined ? prNo() : r.ca > 0 ? bsInt(r.ca) : '<span class="oos">OOS</span>', r=> r.ca],
+  ['stock','usst','US status','c', r=> r.status === 'Active' ? prOk('Active') : r.status ? prBad(esc(r.status)) : prNo(), r=> r.status || ''],
+  ['stock','cast2','CA status','c', r=> r.caStatus === 'Active' ? prOk('Active') : r.caStatus ? `<span class="mut">${esc(r.caStatus)}</span>` : prNo(), r=> r.caStatus || ''],
+  ['price','sale','Sale','num', r=> r.price ? usd(r.price) : prNo(), r=> PR_M(r.price)],
+  ['price','list','List','num', r=> prList(r) ? usd(prList(r)) : prNo(), r=> prList(r)],
+  ['price','ours','Our price now','num', r=>{ const b = r.x.bb; const o = b ? b.ours : (r.x.cpt ? r.x.cpt.ours : null); return o === null || o === undefined ? prNo() : usd(o); }, r=> r.x.bb ? r.x.bb.ours : null],
+  ['cpt','cpt','CPT','num', r=> r.x.cpt && r.x.cpt.cpt ? usd(r.x.cpt.cpt) : prNo('none'), r=> r.x.cpt ? r.x.cpt.cpt : null],
+  ['cpt','cptgap','vs sale price','num', r=>{ const c = r.x.cpt; if(!c || !c.cpt || c.regGap === null || c.regGap === undefined) return prNo();
+      return c.status === 'dispute' ? prBad(usd(Math.abs(c.regGap)) + ' under') : prOk(c.regGap > 0.005 ? usd(c.regGap) + ' over' : 'Same'); }, r=> r.x.cpt ? r.x.cpt.regGap : null],
+  ['cpt','cptst','CPT status','c', r=>{ const c = r.x.cpt; return !c || !c.status ? prNo(c && !c.cpt ? 'No CPT' : '') : c.status === 'dispute' ? prBad('Dispute') : prOk('Hold'); }, r=> r.x.cpt ? (r.x.cpt.status === 'dispute' ? 0 : r.x.cpt.status === 'hold' ? 1 : 2) : 3],
+  ['bb','bbh','Holder','c', r=>{ const b = r.x.bb; if(!b) return prNo(); const h = b.holder; return !h ? prBad('None') : h.cls === 'us' ? prOk('Us') : prBad(esc(h.name || h.cls)); }, r=> r.x.bb && r.x.bb.holder ? r.x.bb.holder.cls : ''],
+  ['bb','bb7','Win 7d','num', r=> r.x.bb && r.x.bb.win && r.x.bb.win.d7 !== null && r.x.bb.win.d7 !== undefined ? (r.x.bb.win.d7 >= 95 ? prOk(r.x.bb.win.d7 + '%') : prBad(r.x.bb.win.d7 + '%')) : prNo(), r=> r.x.bb && r.x.bb.win ? r.x.bb.win.d7 : null],
+  ['bb','bb30','Win 30d','num', r=> r.x.bb && r.x.bb.win && r.x.bb.win.d30 !== null && r.x.bb.win.d30 !== undefined ? r.x.bb.win.d30 + '%' : prNo(), r=> r.x.bb && r.x.bb.win ? r.x.bb.win.d30 : null],
+  ['bb','bbamz','Amazon offer','num', r=> r.x.bb && r.x.bb.amazon && r.x.bb.amazon.price ? prBad(usd(r.x.bb.amazon.price)) : prNo('none'), r=> r.x.bb && r.x.bb.amazon ? r.x.bb.amazon.price : null],
+  ['cat','gl','GL','', r=> prCgCell(r.x.cg, 'gl'), r=> r.x.cg && r.x.cg.c && r.x.cg.c.gl ? r.x.cg.c.gl.a : ''],
+  ['cat','pt','Product type','', r=> prCgCell(r.x.cg, 'pt'), r=> r.x.cg && r.x.cg.c && r.x.cg.c.pt ? r.x.cg.c.pt.a : ''],
+  ['cat','itk','ITK','', r=> prCgCell(r.x.cg, 'itk'), r=> r.x.cg && r.x.cg.c && r.x.cg.c.itk ? r.x.cg.c.itk.a : ''],
+  ['cat','node','Browse node','', r=> prCgCell(r.x.cg, 'node'), r=> r.x.cg && r.x.cg.c && r.x.cg.c.node ? r.x.cg.c.node.a : ''],
+  ['cat','sd','Search dept','', r=> prCgCell(r.x.cg, 'sd'), r=> r.x.cg && r.x.cg.c && r.x.cg.c.sd ? r.x.cg.c.sd.a : ''],
+  ['cat','catok','Category','c', r=>{ const g = r.x.cg; if(!g || !g.c) return prNo(); const n = Object.values(g.c).filter(c=> c && c.s && c.s !== 'na').length, b = (g.bad || []).length; return b ? prBad((n - b) + '/' + n) : prOk(n + '/' + n); }, r=> r.x.cg ? (r.x.cg.bad || []).length : null],
+  ['copy','copy','Copy %','num', r=> r.copy === null ? prNo() : r.copy >= 100 ? prOk(Math.round(r.copy) + '%') : prBad(Math.round(r.copy) + '%'), r=> r.copy],
+  ['copy','copyoff','Fields off','', r=>{ const f = r.x.lc && r.x.lc.f; if(!f) return prNo(); const off = Object.keys(f).filter(k=> PR_COPY_OK.indexOf(f[k].s) === -1); return off.length ? prBad(esc(off.join(', '))) : prOk('none'); }, r=> r.x.lc && r.x.lc.f ? Object.keys(r.x.lc.f).filter(k=> PR_COPY_OK.indexOf(r.x.lc.f[k].s) === -1).length : null],
+  ['var','vrfam','Family','c', r=> prVrCell(r.x.vr, 'fam'), r=> r.x.vr && r.x.vr.c && r.x.vr.c.fam ? r.x.vr.c.fam.s : ''],
+  ['var','vrrev','Reviews shared','c', r=> prVrCell(r.x.vr, 'rev'), r=> r.x.vr && r.x.vr.c && r.x.vr.c.rev ? r.x.vr.c.rev.s : ''],
+  ['rate','star','Stars','num', r=> r.star !== null ? `<b>${r.star.toFixed(1)}</b>★` : prNo(), r=> r.star],
+  ['rate','revs','Ratings','num', r=> r.revs !== null && r.revs !== undefined ? bsInt(r.revs) : prNo(), r=> r.revs],
+  ['rate','bsr','BSR','num', r=> r.x.bs && r.x.bs.rk && r.x.bs.rk.bsr ? '#' + bsInt(r.x.bs.rk.bsr) : prNo(), r=> r.x.bs && r.x.bs.rk ? r.x.bs.rk.bsr : null],
+  ['rate','bsr30','BSR 30d avg','num', r=> r.x.bs && r.x.bs.rk && r.x.bs.rk.avg30 ? '#' + bsInt(r.x.bs.rk.avg30) : prNo(), r=> r.x.bs && r.x.bs.rk ? r.x.bs.rk.avg30 : null],
+  ['meas','tier2','Size tier','', r=>{ const m = r.x.ms; const t = m && m.fee && m.fee.tier || m && m.px && m.px.tier; return t ? esc(t) : prNo(); }, r=> r.x.ms && r.x.ms.fee ? r.x.ms.fee.tier : ''],
+  ['meas','adims','Amazon dims','', r=>{ const f = r.x.ms && r.x.ms.fee; return f && f.longest ? `${f.longest} x ${f.median} x ${f.shortest} ${f.dimUnit === 'centimeters' ? 'cm' : 'in'}` : prNo(); }, r=> r.x.ms && r.x.ms.fee ? r.x.ms.fee.longest : null],
+  ['meas','awt','Amazon weight','num', r=>{ const f = r.x.ms && r.x.ms.fee; return f && f.weight ? `${f.weight} ${f.weightUnit === 'kilograms' ? 'kg' : 'lb'}` : prNo(); }, r=> r.x.ms && r.x.ms.fee ? r.x.ms.fee.weight : null],
+  ['meas','fee','FBA fee','num', r=> r.x.ms && r.x.ms.fee && r.x.ms.fee.fee ? usd(r.x.ms.fee.fee) : prNo(), r=> r.x.ms && r.x.ms.fee ? r.x.ms.fee.fee : null],
+  ['chan','wmp','Walmart','num', r=>{ if(PR_F.mk === 'CA') return prNo('US only'); const w = WM[r.sku]; if(!w) return prNo('Not on Walmart'); if(w.status !== 'Published') return prBad(esc(w.status || 'Not published'));
+      return (w.price !== null && w.price !== undefined ? usd(w.price) : '—') + prVsList(w.price, r); }, r=> WM[r.sku] ? WM[r.sku].price : null],
+  ['chan','wmq','Walmart stock','num', r=>{ if(PR_F.mk === 'CA') return prNo(); const w = WM[r.sku]; if(!w || w.status !== 'Published') return prNo(); return w.qty === null || w.qty === undefined ? prNo('not read') : w.qty === 0 ? prBad('0') : bsInt(w.qty); }, r=> WM[r.sku] ? WM[r.sku].qty : null],
+  ['chan','shp','Shopify','num', r=>{ if(PR_F.mk === 'CA') return prNo('US only'); const h = SH[r.sku]; if(!SH_META) return prNo('not read'); if(!h) return prNo('Not on Shopify'); return (h.price !== null && h.price !== undefined ? usd(h.price) : '—') + prVsList(h.price, r); }, r=> SH[r.sku] ? SH[r.sku].price : null],
+  ['chan','shq','Shopify stock','c', r=>{ if(PR_F.mk === 'CA') return prNo(); const h = SH[r.sku]; return !h ? prNo() : h.available === false ? prBad('Sold out') : prOk('In stock'); }, r=> SH[r.sku] ? (SH[r.sku].available === false ? 0 : 1) : null]
+];
+PR_COLS.forEach(c=>{ if(!PR_SORT[c[1]]) PR_SORT[c[1]] = c[5]; });
 function renderProducts(){
   document.getElementById('msg').hidden = true;
   document.getElementById('bar').innerHTML = '';
   const v = document.getElementById('cptView');
-  const all = prRows();
+  const all = prRows(), PRX = prCtx(PR_F.mk);
+  all.forEach(r=>{ r.x = {cpt: PRX.cpt[r.asin], bb: PRX.bb[r.asin], cg: PRX.cg[r.asin], lc: PRX.lc[r.asin], vr: PRX.vr[r.asin], bs: PRX.bs[r.asin], ms: PRX.ms[r.asin]}; });
   let rows = all.filter(r=>
     (!PR_F.brand || r.brand === PR_F.brand) && (!prSt().length || (GF.q && !PR_F.stPicked) || prSt().indexOf(r.st) !== -1) && (!PR_F.ca || (GF.q && !PR_F.stPicked) || r.caStatus === PR_F.ca) &&   /* Nov 13: a search looks in every status */
     (!PR_F.tier || r.tier === PR_F.tier) && (!PR_F.fam || r.fam === PR_F.fam) && (!PR_F.cat || String(r.cats || '').split(/\s*,\s*/).indexOf(PR_F.cat) !== -1) &&
@@ -7641,7 +7733,10 @@ function renderProducts(){
         prSel('prPtype', 'Product type', prOpts(all, 'ptype'), PR_F.ptype) + prSel('prRoom', 'Room', prOpts(all, 'room'), PR_F.room) : '')+
       '<button id="prDl">Download</button>'+
       `<span class="count">${rows.length} of ${all.length}</span>`+
-    '</div>';
+    '</div>'+
+    '<div class="pw-bar"><span class="pw-l">Views</span>' + PR_VIEWS.map(vw=>{ const on = vw[0] === 'all' ? PR_ON.length === PR_GRP.length : PR_ON.slice().sort().join() === vw[2].split(',').sort().join();
+        return `<button class="pw-view${on ? ' on' : ''}" data-view="${vw[0]}">${vw[1]}</button>`; }).join('') + '</div>'+
+    '<div class="pw-bar"><span class="pw-l">Groups</span>' + PR_GRP.map(g=> `<button class="pw-chip${PR_ON.indexOf(g[0]) !== -1 ? '' : ' off'}" data-g="${g[0]}" style="--gc:${g[2]}">${g[1]}</button>`).join('') + '</div>';
   if(!PR.length){
     html += PR_ERR ? '<div class="cpt-empty"><b>Master SKU feed not found yet</b>Run setupProductsDaily in the CPC Keepa Fetcher project.</div>' : '<div class="cpt-empty"><b>Loading the Master SKU sheet</b></div>';
   } else if(!rows.length){
@@ -7650,27 +7745,18 @@ function renderProducts(){
     const H = (k, label, cls)=> `<th data-s="${k}" data-d="asc" class="${cls || ''}">${label}${sortArrow(PR_F, k)}</th>`;
     const chip = (t, cls, tip)=> `<span class="lcchip ${cls}"${tip ? ` data-tip="${esc(tip)}"` : ''}>${esc(t)}</span>`;
     const stCls = s=> s === 'Active' ? 'lc-ok' : s === 'Inactive' ? 'lc-gray' : 'lc-small';
+    const cols = PR_COLS.filter(c=> PR_ON.indexOf(c[0]) !== -1), grp = PR_GRP.filter(g=> PR_ON.indexOf(g[0]) !== -1);
+    const gc = k=> (PR_GRP.find(g=> g[0] === k) || [])[2] || '';
     const tr = r=> `<tr class="row" tabindex="0" data-pr="${esc(r.sku)}">`+
-      `<td class="prod"><div class="p-name">${esc(String(r.name).slice(0, 60))}</div><div class="p-id"><span>SKU</span>${r.asin ? skuL(r.mkSku, PR_F.mk) : esc(r.mkSku)}${cpy(r.mkSku)}${ply(r.mkSku)}</div>`+
+      `<td class="prod pw-prod"><div class="p-name">${esc(String(r.name).slice(0, 60))}</div><div class="p-id"><span>SKU</span>${r.asin ? skuL(r.mkSku, PR_F.mk) : esc(r.mkSku)}${cpy(r.mkSku)}${ply(r.mkSku)}</div>`+
         (r.asin ? `<div class="p-id"><span>ASIN</span>${asinL(r.asin, PR_F.mk)}${cpy(r.asin)}</div>` : '')+
-        (r.chk.length ? `<span class="p-size" style="background:#fff4e0;color:#8a5a00" data-tip="${esc(r.chk.join(' \u2022 '))}">Plytix check</span>` : '')+'</td>'+
-      `<td class="c">${r.tier ? '<b>' + esc(r.tier) + '</b>' : '<span class="mut">\u2014</span>'}</td>`+
-      `<td class="num">${r.us === null || r.us === undefined ? '<span class="mut">\u2014</span>' : r.us > 0 ? bsInt(r.us) : '<span class="oos" title="Out of stock">OOS</span>'}</td>`+
-      `<td class="num">${r.ca === null || r.ca === undefined ? '<span class="mut">\u2014</span>' : r.ca > 0 ? bsInt(r.ca) : '<span class="oos" title="Out of stock">OOS</span>'}</td>`+
-      `<td class="c">${chip(r.status || 'blank', stCls(r.status))}</td>`+
-      `<td class="c">${r.caStatus ? chip(r.caStatus, stCls(r.caStatus)) : '<span class="mut">\u2014</span>'}</td>`+
-      `<td style="font-size:.8rem">${r.fam ? esc(String(r.fam).slice(0, 34)) : '<span class="mut">Standalone</span>'}${r.v1 ? `<div class="mut">${esc([r.v1, r.v2].filter(Boolean).join(' / '))}</div>` : ''}</td>`+
-      `<td class="num">${r.price ? usd(r.price) : '\u2014'}${r.list && PR_F.mk === 'US' ? `<div class="mut" style="font-size:.75rem">List ${usd(r.list)}</div>` : ''}</td>`+
-      `<td class="c" style="font-size:.78rem;white-space:nowrap">`+
-        (r.copy !== null ? chip('Copy ' + Math.round(r.copy) + '%', r.copy >= 100 ? 'lc-ok' : 'lc-small') + ' ' : '')+
-        (r.cat !== null ? chip(r.cat ? 'Cat OK' : 'Cat wrong', r.cat ? 'lc-ok' : 'lc-bad') + ' ' : '')+
-        (r.bb ? chip(r.bb === 'us' ? 'Buy Box' : r.bb === 'none' ? 'No Buy Box' : 'Buy Box lost', r.bb === 'us' ? 'lc-ok' : 'lc-bad') + ' ' : '')+
-      '</td>'+
-      `<td class="num">${r.star !== null ? `<b>${r.star.toFixed(1)}</b>\u2605` : '<span class="mut">\u2014</span>'}</td>`+
-      `<td class="num">${r.revs !== null && r.revs !== undefined ? bsInt(r.revs) : '<span class="mut">\u2014</span>'}</td></tr>`;
-    html += '<table class="cpt-table bb-table lc-table cg-table"><thead><tr>'+
-      H('product','Product') + H('tier','Tier','c') + H('usstock','US stock','num') + H('castock','CA stock','num') + H('usst','US status','c') + H('cast2','CA status','c') +
-      H('fam','Variation') + H('sale', PR_F.mk === 'CA' ? 'CA price' : 'Price','num') + H('copy','Health','c') + H('star','Star rating','num') + H('revs','Ratings','num') +
+        `<div>${r.tier ? `<span class="p-size">Tier ${esc(r.tier)}</span>` : ''}${r.v1 ? `<span class="p-size">${esc([r.v1, r.v2].filter(Boolean).join(' / '))}</span>` : ''}</div>`+
+        (r.chk.length ? `<span class="p-size" style="background:#fff4e0;color:#8a5a00" data-tip="${esc(r.chk.join(' • '))}">Plytix check</span>` : '')+'</td>'+
+      cols.map(c=>{ let h; try { h = c[4](r); } catch(e){ h = '<span class="mut">—</span>'; } return `<td class="${c[3]} pw-c" style="--gc:${gc(c[0])}">${h}</td>`; }).join('') + '</tr>';
+    const NCOL = cols.length + 1;
+    html += '<div class="pw-wrap"><table class="cpt-table bb-table lc-table cg-table pw-table"><thead><tr><th class="pw-prod pw-g" rowspan="2">Product</th>'+
+      grp.map(g=> `<th class="pw-g" colspan="${cols.filter(c=> c[0] === g[0]).length}" style="background:${g[2]}">${esc(g[1])}</th>`).join('') + '</tr><tr>'+
+      cols.map(c=> `<th data-s="${c[1]}" data-d="asc" class="${c[3]} pw-h" style="background:${gc(c[0])}">${esc(c[2])}${sortArrow(PR_F, c[1])}</th>`).join('')+
       '</tr></thead><tbody>';
     if(PR_F.group){
       const g = {}; rows.forEach(r=>{ const pa = PR_F.mk === 'CA' ? (r.caPasin || '') : (r.psku || ''); const k = PR_F.group === 'pasin' ? (pa ? pa : '~') : (String(r[PR_F.group] || '').split(/\s*,\s*/)[0] || '~'); (g[k] = g[k] || []).push(r); });
@@ -7678,14 +7764,16 @@ function renderProducts(){
         const rs = g[k], first = rs[0];
         const label = k === '~' ? (PR_F.group === 'pasin' ? 'No parent' : 'Blank') : PR_F.group === 'pasin' ? (first.pname || k) : k;
         const act = rs.filter(r=> r.status === 'Active').length;
-        html += `<tr class="gh"><td colspan="11"><b>${esc(label)}</b>${PR_F.group === 'pasin' && k !== '~' ? ` <span class="mut mono">${esc(k)}${PR_F.mk === 'CA' ? (first.psku ? ' \u00b7 ' + esc(first.psku) : '') : (first.pasin ? ' \u00b7 ' + esc(first.pasin) : '')}</span>` : ''}`+
-          ` <span class="mut">\u00b7 ${rs.length} SKU${rs.length > 1 ? 's' : ''}, ${act} active</span>${rs.some(r=> r.chk.length) ? ' <span class="lcchip lc-small">Plytix check</span>' : ''}</td></tr>` + rs.map(tr).join('');
+        html += `<tr class="gh"><td class="pw-prod pw-ghl"><b>${esc(label)}</b>${PR_F.group === 'pasin' && k !== '~' ? ` <span class="mut mono">${esc(k)}${PR_F.mk === 'CA' ? (first.psku ? ' \u00b7 ' + esc(first.psku) : '') : (first.pasin ? ' \u00b7 ' + esc(first.pasin) : '')}</span>` : ''}`+
+          ` <span class="mut">\u00b7 ${rs.length} SKU${rs.length > 1 ? 's' : ''}, ${act} active</span>${rs.some(r=> r.chk.length) ? ' <span class="lcchip lc-small">Plytix check</span>' : ''}</td><td colspan="${NCOL - 1}" class="pw-ghr"></td></tr>` + rs.map(tr).join('');
       });
     } else html += rows.map(tr).join('');
-    html += '</tbody></table>';
+    html += '</tbody></table></div>';
   }
   v.innerHTML = html;
   wireSort(v, PR_F, renderProducts);
+  [...v.querySelectorAll('.pw-view')].forEach(b=> b.onclick = ()=>{ const vw = PR_VIEWS.find(x=> x[0] === b.dataset.view); PR_ON = vw[0] === 'all' ? PR_GRP.map(g=> g[0]) : vw[2].split(','); prOnSave(); renderProducts(); });
+  [...v.querySelectorAll('.pw-chip')].forEach(b=> b.onclick = ()=>{ const k = b.dataset.g, i = PR_ON.indexOf(k); if(i === -1) PR_ON.push(k); else if(PR_ON.length > 1) PR_ON.splice(i, 1); PR_ON = PR_GRP.map(g=> g[0]).filter(g=> PR_ON.indexOf(g) !== -1); prOnSave(); renderProducts(); });
   const set = (k, val)=>{ PR_F[k] = val; renderProducts(); };
   [...v.querySelectorAll('#prMk button')].forEach(b=> b.onclick = ()=> set('mk', b.dataset.mk));
   [['prBrand','brand'],['prStatus','status'],['prTier','tier'],['prFam','fam'],['prCat','cat'],['prPtype','ptype'],['prRoom','room'],['prGroup','group']]
@@ -7792,10 +7880,13 @@ function openPr(r){
   if(!PC) pcLoad().then(()=>{ const el = document.getElementById('prCopy'); if(el && d.contains(el)){ el.innerHTML = prCopyHtml(r); wireAll(); } });
 }
 function dlPr(rows){
-  csvSave('master-sku', ['SKU','ASIN','UPC','Product','Brand','SKU status','CA status','CA SKU','Tier','Family','Parent ASIN','Parent SKU','Variation 1','Variation 2','Product type','Category','Room','Material','Sale price','List price','CA sale price','US stock','Copy %','Category OK','Buy Box','Star rating','Plytix checks','Active date','Inactive date'],
+  // Dec 8: the download also has every column shown on the page (the groups that are on)
+  const xc = PR_COLS.filter(c=> PR_ON.indexOf(c[0]) !== -1), xg = c=> (PR_GRP.find(g=> g[0] === c[0]) || [])[1] + ': ' + c[2];
+  const txt = h=>{ const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<div class="pw-should">/g, ' | '); return d.textContent.replace(/\s+/g, ' ').trim(); };
+  csvSave('master-sku', ['SKU','ASIN','UPC','Product','Brand','SKU status','CA status','CA SKU','Tier','Family','Parent ASIN','Parent SKU','Variation 1','Variation 2','Product type','Category','Room','Material','Sale price','List price','CA sale price','US stock','Copy %','Category OK','Buy Box','Star rating','Plytix checks','Active date','Inactive date'].concat(xc.map(xg)),
     rows.map(r=> [r.sku, r.asin || '', r.upc || '', r.name, r.brand || '', r.status || '', r.caStatus || '', r.caSku || '', r.tier || '', r.pname || '', r.pasin || '', r.psku || '',
       r.t1 ? r.t1 + ': ' + (r.v1 || '') : '', r.t2 ? r.t2 + ': ' + (r.v2 || '') : '', r.ptype || '', r.cats || '', r.room || '', r.material || '', r.sale || '', r.list || '', r.caSale || '',
-      r.us === null || r.us === undefined ? '' : r.us, r.copy === null ? '' : r.copy, r.cat === null ? '' : (r.cat ? 'Yes' : 'No'), r.bb || '', r.star === null ? '' : r.star, r.chk.join('; '), r.active || '', r.inactive || '']));
+      r.us === null || r.us === undefined ? '' : r.us, r.copy === null ? '' : r.copy, r.cat === null ? '' : (r.cat ? 'Yes' : 'No'), r.bb || '', r.star === null ? '' : r.star, r.chk.join('; '), r.active || '', r.inactive || ''].concat(xc.map(c=>{ try { return txt(c[4](r)); } catch(e){ return ''; } }))));
 }
 
 /* ---------- Row checkboxes: choose what to download (Oct 23) ----------
