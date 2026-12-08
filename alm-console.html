@@ -5803,10 +5803,13 @@ function cgCell(x, k, nolive){
   const val = (t, cls)=> `<span class="cgv${path ? ' cgp' : ''}${cls ? ' ' + cls : ''}">${fmt(t)}</span>`;
   const tip = x.note ? ` data-tip="${esc(x.note)}"` : '';
   if(x.shared || x.inNode) return `<span${tip}>${val(x.e || x.a)} <span class="mut" style="font-size:.7rem">\u24d8 ${x.shared ? 'shared node' : 'correct node'}</span></span>`;
-  if(x.s === 'match') return `<span${tip}>${val(x.e || x.a)}</span>`;
+  if(x.s === 'match' && k !== 'sd') return `<span${tip}>${val(x.e || x.a)}</span>`;
   // Dec 7 (MJ): for GL also show the GL code to ask Amazon for, e.g. Lawn & Patio (gl_lawn_and_garden)
   const glCode = k === 'gl' && x.e ? Object.keys(GL_KEY).find(c=> GL_KEY[c] === glKeyOf(x.e)) : '';
-  if(CG_BAD.indexOf(x.s) !== -1) return `<span${tip}>${val(x.a || '(blank on Amazon)', 'cgbad')}<span class="cgshould">should be: ${fmt(x.e || '\u2014')}${glCode ? ` <b>(${glCode})</b>` : ''}</span></span>`;
+  // Dec 8 (MJ): for Search department also show the display_on_website value Amazon's system takes
+  const sdc = t=> k === 'sd' && t && SD_SYS[t] ? ` <span class="mut" style="font-size:.72rem">(${SD_SYS[t]})</span>` : '';
+  if(x.s === 'match') return `<span${tip}>${val(x.e || x.a)}${sdc(x.e || x.a)}</span>`;
+  if(CG_BAD.indexOf(x.s) !== -1) return `<span${tip}>${val(x.a || '(blank on Amazon)', 'cgbad')}${sdc(x.a)}<span class="cgshould">should be: ${fmt(x.e || '\u2014')}${glCode ? ` <b>(${glCode})</b>` : ''}${k === 'sd' && SD_SYS[x.e] ? ` <b>(${SD_SYS[x.e]})</b>` : ''}</span></span>`;
   if(x.s === 'blank') return `<span${tip}>${val(x.a || '\u2014')}<span class="cgshould" style="color:#b7791f">Master SKU is blank</span></span>`;
   if(x.s === 'unknown' || x.s === 'cantread') return `<span${tip}>${x.e ? val(x.e, 'mut') : '<span class="mut">\u2014</span>'}<span class="cgshould">can\u2019t check on Amazon</span></span>`;
   return `<span class="mut"${tip}>${x.a ? fmt(x.a) : '\u2014'}</span>`;
@@ -7642,8 +7645,9 @@ const prOk = t=> `<span class="pw-ok">${t}</span>`, prBad = (t, tip)=> `<span cl
 const PR_COPY_OK = ['match','hidden','cantread','rulesok'];
 function prCgCell(x, k){ const c = x && x.c && x.c[k]; if(!c) return prNo();
   const a = esc(String(c.a === undefined || c.a === null || c.a === '' ? '(blank)' : c.a));
-  if(CG_BAD.indexOf(c.s) === -1) return c.s === 'match' ? prOk(a) : `<span>${a}</span>`;
-  const code = k === 'gl' && c.e ? Object.keys(GL_KEY).find(g=> GL_KEY[g] === glKeyOf(c.e)) : '';
+  const sdv = k === 'sd' && SD_SYS[c.a] ? `<div class="mut" style="font-size:.7rem">${SD_SYS[c.a]}</div>` : '';
+  if(CG_BAD.indexOf(c.s) === -1) return (c.s === 'match' ? prOk(a) : `<span>${a}</span>`) + sdv;
+  const code = k === 'gl' && c.e ? Object.keys(GL_KEY).find(g=> GL_KEY[g] === glKeyOf(c.e)) : k === 'sd' ? (SD_SYS[c.e] || '') : '';
   return prBad(a) + `<div class="pw-should">should be: ${esc(String(c.e || '—'))}${code ? ' (' + code + ')' : ''}</div>`; }
 function prVrCell(x, k){ const c = x && x.c && x.c[k]; if(!c || c.s === 'na') return prNo();
   return c.s === 'match' ? prOk('OK') : VR_BAD.indexOf(c.s) !== -1 ? prBad('Wrong', c.note || ((c.e || '') + ' vs ' + (c.a || ''))) : prNo(esc(c.s)); }
