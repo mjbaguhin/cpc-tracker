@@ -1347,8 +1347,7 @@ async function load(fresh){
     grab(PUB, 'text', fresh).catch(e => ({err:'ALM Console Data: ' + e.message})),
     PUB_CAT ? grab(PUB_CAT, 'text', fresh).catch(e => ({err:e.message}))
             : Promise.resolve(null),
-    PUB_CASES ? grab(PUB_CASES, 'text', fresh).catch(e => ({err:e.message}))
-              : Promise.resolve(null)
+    Promise.resolve(null)   // Dec 8 (MJ): cases come from Gmail only, not the old case tracker
   ]);
 
   if(pub && pub.err){
@@ -1358,7 +1357,6 @@ async function load(fresh){
   }
 
   buildCategory(cat);
-  buildCases(cas);
   PUBROWS = csvParse(pub);
   build({}, PUBROWS, 'ratings loading');
 
@@ -1457,8 +1455,7 @@ function buildCategory(text){
       byKey[key] = {
         sku, country:(r.Country || '').trim(), asin:(r.ASIN || '').trim(),
         status:(r.Status || '').trim(), tier:(r.Tier || '').trim(),
-        name:r.Name || '', caseId:(r.CaseID || '').trim(),
-        caseDate:(r.CaseDate || '').trim(), caseNotes:r.CaseNotes || '',
+        name:r.Name || '', caseId:'', caseDate:'', caseNotes:'',   // Dec 8 (MJ): old ALM Dashboard case notes not used
         checks:{}
       };
       CAT.push(byKey[key]);
@@ -1942,7 +1939,7 @@ function renderChecklist(){
     ['Tasks clear', `${done}<span style="font-size:1rem;color:var(--night-mut)"> of ${TASKS.length}</span>`,
        done === TASKS.length ? 'good' : '', 'Tasks with live checks and nothing open'],
     ['Category issues', nCatAll, nCatAll ? 'bad' : 'good', 'All five category checks'],
-    ['Open cases', CASES.length, CASES.length ? 'warn' : '', 'From the case tracker']
+    ['Open cases', (buildCases(), CASES.length), CASES.length ? 'warn' : '', 'From your Gmail case emails']
   ]);
   document.getElementById('bar').innerHTML =
     '<span class="mut">Tap a row to open the task in ClickUp. Tap the count to work through it.</span>';
@@ -2041,33 +2038,46 @@ function renderChecklist(){
 
 let CASES = [];
 
-const CASE_TYPES = ['Category','Listing copy','Review removal','Removal order','Other'];
+const CASE_TYPES = ['CPT and Buy Box','Category','Variation'];
 
-function buildCases(text){
-  CASES = [];
-  if(!text || text.err){
-    if(text && text.err) console.warn('Cases feed:', text.err);
-    return;
-  }
-  CASES = csvParse(text).map(r=>({
-    type:(r.Type || 'Other').trim(),
-    status:(r.Status || '').trim(),
-    id:(r.CaseID || '').trim(),
-    opened:(r.Opened || '').trim(),
-    age:num(r.AgeDays),
-    marketplace:(r.Marketplace || '').trim(),
-    sku:(r.SKU || '').trim(),
-    asin:(r.ASIN || '').trim(),
-    summary:(r.Summary || '').trim(),
-    link:(r.Link || '').trim(),
-    tab:(r.Tab || '').trim()
-  })).filter(c=> c.id || c.sku || c.summary);
+/* Dec 8 (MJ): every case comes from Gmail only (the case emails the Keepa Fetcher
+   reads for Category, Variation and CPT). Nothing from the old ALM Dashboard or
+   Sam's Amazon Case Tracking sheet. One row per case number, with every SKU it covers.
+   Age = days since the last email on the case. */
+const CASE_ST = {pending:'Pending with Amazon', received:'Amazon received it', replied:'Amazon replied',
+                 waiting:'Waiting on Amazon', rejected:'Amazon said no', closed:'Closed'};
+function buildCases(){
+  const by = {};
+  const add = (id, type, r, last, status, summary, link)=>{
+    id = String(id || '').replace(/[^0-9]/g, ''); if(!id) return;
+    const c = by[id] || (by[id] = {id, type, status:'', last:'', skus:[], asins:[], mks:[], summary:'', link:''});
+    if(r.sku && c.skus.indexOf(r.sku) === -1) c.skus.push(r.sku);
+    if(r.asin && c.asins.indexOf(r.asin) === -1) c.asins.push(r.asin);
+    if(r.mk && c.mks.indexOf(r.mk) === -1) c.mks.push(r.mk);
+    if(last && last >= c.last){ c.last = last; c.status = status; c.summary = summary || c.summary; c.link = link || c.link; }
+  };
+  const txt = t=> String(t || '').replace(/^Hello from Amazon Selling Partner Support,?\s*/i, '').replace(/\s+/g, ' ').trim();
+  // Category and Variation: skip a case Amazon answered once the listing is fixed
+  [[CG, 'Category'], [VR, 'Variation']].forEach(([list, type])=> (list || []).forEach(r=>{
+    const k = r.kase; if(!k || !k.id) return;
+    if(k.kind === 'replied' && r.ok) return;
+    add(k.id, type, r, (k.replyDate || k.d || '').slice(0, 10), CASE_ST[k.kind] || k.kind || '', txt(k.reply || k.text), '');
+  }));
+  (CPT_US || []).forEach(r=> (r.mailCases || []).forEach(m=>{
+    if(m.status === 'closed') return;
+    const rp = m.reply || {};
+    add(m.cid, 'CPT and Buy Box', Object.assign({mk:'US'}, r), (rp.d || m.lastAmazon || m.lastUs || '').slice(0, 10),
+        (CASE_ST[m.status] || m.status || '') + (m.needsReply ? ', needs our reply' : ''), rp.subject || txt(rp.text), '');
+  }));
+  CASES = Object.values(by).map(c=> Object.assign(c, {
+    sku: c.skus.join(', '), asin: c.asins[0] || '', country: c.mks.length === 1 ? c.mks[0] : 'US',
+    marketplace: c.mks.join(' + '), age: c.last ? daysSince(c.last) : null}));
 }
 
 /* A case open this long is almost certainly forgotten rather than pending.
    Worth saying so, since the tracker gave no way to see it. */
-const CASE_STALE = 90;
-const CASE_DEAD  = 270;
+const CASE_STALE = 7;    // no email for a week: follow up
+const CASE_DEAD  = 21;
 
 function caseState(c){
   if(c.age === null) return 'none';
@@ -2077,6 +2087,7 @@ function caseState(c){
 }
 
 function renderCases(){
+  buildCases();
 
   const tbl = document.getElementById('tbl');
   const tb  = document.getElementById('tbody');
@@ -2098,11 +2109,11 @@ function renderCases(){
   rows.forEach(c=>{ byT[c.type] = (byT[c.type] || 0) + 1; });
   const topT = Object.keys(byT).sort((a,b)=> byT[b] - byT[a])[0];
   const oldest = rows.reduce((m,c)=> c.age !== null && c.age > m ? c.age : m, -1);
-  overview('Open cases', 'From the Amazon case tracker, closed cases left out', [
+  overview('Open cases', 'From your Gmail case emails (Category, Variation, CPT). Fixed and closed cases left out', [
     ['Open cases', rows.length, rows.length ? 'warn' : 'good', topT ? 'Most are ' + esc(topT.toLowerCase()) : 'Nothing open'],
-    ['Over ' + CASE_STALE + ' days', stale + dead, stale + dead ? 'warn' : 'good', 'Likely forgotten, not pending'],
-    ['Over ' + CASE_DEAD + ' days', dead, dead ? 'bad' : 'good', 'Close or reopen these'],
-    ['Oldest open', oldest >= 0 ? oldest + 'd' : '\u2014', oldest >= CASE_DEAD ? 'bad' : '', 'Days since it was opened']
+    ['Quiet ' + CASE_STALE + '+ days', stale + dead, stale + dead ? 'warn' : 'good', 'No email for a week: follow up'],
+    ['Quiet ' + CASE_DEAD + '+ days', dead, dead ? 'bad' : 'good', 'Follow up or reopen'],
+    ['Longest quiet', oldest >= 0 ? oldest + 'd' : '\u2014', oldest >= CASE_DEAD ? 'bad' : '', 'Days since the last email']
   ]);
   document.getElementById('bar').innerHTML =
     '<span class="mut">Tap a case to open it in Seller Central. Tap a column header to sort.</span>'+
@@ -2112,8 +2123,7 @@ function renderCases(){
 
   if(!rows.length){
     tbl.hidden = true;
-    msg('No open cases', CASES.length ? 'Everything in the tracker is closed.'
-        : 'Run buildCaseList in almPublishCases, then publish the Cases tab.');
+    msg('No open cases', 'No open case emails found in Gmail for Category, Variation or CPT.');
     return;
   }
 
@@ -2123,7 +2133,7 @@ function renderCases(){
 
   document.getElementById('hrow').innerHTML =
     ['Case ID','Age','Type','SKU','ASIN','Summary','Status']
-      .map(h=>`<th data-s="${h}" data-d="${h === 'Age' ? 'desc' : 'asc'}">${esc(h)}${sortArrow(XS, h)}</th>`).join('');
+      .map(h=>`<th data-s="${h}" data-d="${h === 'Age' ? 'desc' : 'asc'}"${h === 'Age' ? ' data-tip="Days since the last email on this case"' : ''}>${esc(h === 'Age' ? 'Quiet' : h === 'Summary' ? 'Latest email' : h)}${sortArrow(XS, h)}</th>`).join('');
   wireSort(document.getElementById('hrow'), XS, render);
 
   let html = '', lastType = null;
@@ -2145,10 +2155,10 @@ function renderCases(){
         `${st==='warn'?' style="color:#8a6417"':''}>`+
         `${c.age === null ? '\u2014' : c.age + 'd'}</span></td>`+
       `<td class="mut">${esc(c.type)}</td>`+
-      `<td class="mono">${skuL(c.sku, c.country)}${cpy(c.sku)}</td>`+
+      `<td class="mono">${c.skus && c.skus.length > 1 ? esc(c.skus[0]) + ` <span class="mut">+${c.skus.length - 1}</span>` : skuL(c.sku, c.country)}${cpy(c.sku)}</td>`+
       `<td class="mono">${asinL(c.asin, c.country)}${cpy(c.asin)}</td>`+
-      `<td class="name">${esc(c.summary.slice(0,120))}</td>`+
-      `<td class="mut">${esc(c.status.slice(0,40))}</td>`+
+      `<td class="name">${esc(c.summary.slice(0,120))}${c.last ? ` <span class="mut">(${esc(shortDate(c.last))})</span>` : ''}</td>`+
+      `<td class="mut">${esc(c.status.slice(0,60))}</td>`+
       '</tr>';
   });
 
@@ -2436,7 +2446,9 @@ const CASE_RULES = {
 };
 
 function openCaseFor(asin){
-  return CASES.find(c=> c.asin && c.asin === asin) || null;
+  // Dec 8 (MJ): Gmail only
+  const r = (CPT_US || []).find(x=> x.asin === asin), m = r && (r.mailCases || []).find(x=> x.status !== 'closed');
+  return m ? {id: m.cid} : null;
 }
 
 /* What MJ needs to do with a listing. One rule, the one Haris works by:
@@ -3152,7 +3164,8 @@ const ACTIONS = {
 function cptAction(r){
   // No stock, no sales to protect: do not spend time on a case until it is back
   if(r.avail === 0 && (r.held || r.gap > 0 || (r.target !== null && r.short > 0.005))) return 'oos';
-  const onFile = (r.cases && r.cases.length) ? r.cases : (openCaseFor(r.asin) ? [openCaseFor(r.asin).id] : []);
+  // Dec 8 (MJ): Gmail only (CPT Watch reads the case emails), no old case tracker
+  const onFile = [...new Set((r.cases || []).concat((r.mailCases || []).filter(m=> m.status !== 'closed').map(m=> m.cid)).filter(Boolean))];
   r.caseIds = onFile;
   // Coir: any CPT under our sale price for the size needs a case ("we want the CPT up anyways")
   if(r.target !== null){
@@ -10022,6 +10035,7 @@ function chrome(){
     const nVr = vrRows('US').concat(vrRows('CA')).filter(r=> r.bad.length).length;
     document.getElementById('vrBtn').innerHTML = 'Variation' + (nVr ? `<span class="badge">${nVr}</span>` : '');
   }
+  buildCases();
   document.getElementById('casesBtn').innerHTML =
     'Cases' + (CASES.length ? `<span class="badge">${CASES.length}</span>` : '');
   try { navPercents(); } catch (e) { console.warn("navPercents", e); }
