@@ -10992,7 +10992,9 @@ function dsStatus(id, mk){
   }
   const w = dsWhen(when); if(!w) return dsNone(src);
   const age = (dsNowEt() - w.t) / 3600e3;
-  const old = age > hours;
+  // Dec 12: a value with a time (CPT: Amazon's 1 PM reading, published at 3 PM) is about 26 hours old just
+  // before the next day's run, so it gets 6 hours of slack before it counts as old
+  const old = age > hours + (w.timed ? 6 : 0);
   const part = read !== null && exp && read < exp;
   const state = old ? 'old' : part ? 'part' : 'ok';
   return {state, when: w.txt, src, read, exp, note, hours, stock};
