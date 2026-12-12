@@ -924,6 +924,11 @@ a.idl:hover{color:var(--accent);border-bottom-style:solid}
 .ds-tag.ds-error{color:#fff;border-color:#a3271c;background:#7a1d15}
 .dsdot.ds-error{background:#ff3b2f;box-shadow:0 0 0 2px rgba(255,59,47,.35)}
 .ds-rep{margin:1.2rem 0 .6rem}
+.ds-tok{margin:1.2rem 0 .4rem;padding:.7rem .9rem;border:1px solid rgba(127,127,127,.3);border-radius:10px}
+.ds-tok-b{display:flex;gap:1rem;align-items:flex-start;flex-wrap:wrap;margin-top:.45rem}
+.ds-spark{flex:0 0 auto;background:rgba(127,127,127,.08);border-radius:6px}
+.ds-spark polyline{fill:none;stroke:#3f86e0;stroke-width:1.6}
+.ds-spark line.z{stroke:#e0563f;stroke-dasharray:3 3;stroke-width:1}
 .ds-rep-h{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 .ds-rep-h h3{margin:0 .4rem 0 0;font-size:1.05rem}
 .ds-rep-h #dsCopy{margin-left:auto}
@@ -10869,7 +10874,7 @@ document.getElementById('bReset').onclick = ()=>{
    percentage turns gray so a stale number is never mistaken for today's.
    Reads the published files only: no scripts run, no Keepa tokens. */
 const DS_BASE = 'https://raw.githubusercontent.com/mjbaguhin/cpc-tracker/main/';
-const DS_FILES = ['cpt', 'buybox', 'ca', 'copy', 'category', 'variation', 'measurements', 'bsr', 'review', 'familystars', 'walmart', 'shopify', 'products'];
+const DS_FILES = ['tokens', 'cpt', 'buybox', 'ca', 'copy', 'category', 'variation', 'measurements', 'bsr', 'review', 'familystars', 'walmart', 'shopify', 'products'];
 let DS_RAW = null;
 const DS_VIEW = {cpt:'cptBtn', bb:'bbBtn', lp:'lpBtn', st:'stBtn', lc:'lcBtn', category:'quickCat', vr:'vrBtn', ms:'msBtn', rv:'rvBtn', bs:'bsBtn', xc:'xcBtn', fr:'frBtn', pr:'prBtn'};
 const DS_CA = ['bbBtn', 'lpBtn', 'lcBtn', 'quickCat', 'vrBtn', 'msBtn', 'rvBtn', 'bsBtn'];
@@ -11102,7 +11107,7 @@ function dsAdvice(id, mk, s){
   if(h.cowork === 'amazon'){
     const todo = id === 'rvBtn' ? 'Title, bullets, description, images, category and variations are already read from Keepa every day. Check the breadcrumb, Item Highlights and Product information by hand for Tier A listings and any listing with an open case, once a week.'
       : id === 'frBtn' ? 'On Mondays, send Claude a screenshot of each family’s star breakdown for the rating watch.'
-      : 'Paste the latest BuyBox_Watch.gs (Dec 12). After the next 9 AM ET read, this module switches to Keepa and needs no page reads.';
+      : 'With BuyBox_Watch.gs (Dec 12) in CPC Keepa Fetcher, this module switches to Keepa by itself when the next Buy Box read finishes. If it is still Old the day after, tell Claude.';
     return {what: 'Cowork reads this from Amazon pages, and Claude in Chrome has blocked Amazon pages since Dec 6 (the Run Log says "Blocked: site not allowed").', todo};
   }
   if(h.cowork === 'walmart'){
@@ -11132,7 +11137,7 @@ function dsReportHtml(){
   const n = k=> rows.filter(r=> r.s.state === k).length;
   const sum = ['error','old','part','none','ok'].filter(k=> n(k)).map(k=> `<span class="ds-tag ds-${k}">${n(k)} ${DS_WORD[k]}</span>`).join(' ');
   const order = r=> -DS_RANK[r.s.state];
-  return '<section class="ds-rep"><div class="ds-rep-h"><h3>Data health</h3>' + sum +
+  return dsTokensHtml() + '<section class="ds-rep"><div class="ds-rep-h"><h3>Data health</h3>' + sum +
     '<button class="work" id="dsCopy" title="Copy this report as text, for Slack or a note">Copy report</button></div>' +
     '<div class="mut" style="font-size:.78rem;margin:.15rem 0 .5rem">Is each module’s data current and complete? Problems first. Hover a status for details.</div>' +
     '<table class="cpt-table lc-table ds-rep-t"><thead><tr><th>Module</th><th class="c">Market</th><th>Status</th><th>What may have happened</th><th>What to do</th></tr></thead><tbody>' +
@@ -11146,6 +11151,7 @@ function dsReportText(){
   const bad = rows.filter(r=> r.s.state !== 'ok').sort((a, b)=> DS_RANK[b.s.state] - DS_RANK[a.s.state]), ok = rows.filter(r=> r.s.state === 'ok');
   let t = '*ALM Console data health, ' + (d ? d.txt : '') + '*\n';
   t += bad.length ? bad.map(r=> '• ' + r.name + (DS_CA.indexOf(r.id) !== -1 ? ' ' + r.mk : '') + ': ' + dsText(r.s) + '. ' + r.todo).join('\n') : '• Every module is complete and current.';
+  const tk = dsTokensLine(); if(tk) t += '\n• Keepa: ' + tk;
   if(ok.length && bad.length) t += '\n• Complete and current: ' + ok.map(r=> r.name + (DS_CA.indexOf(r.id) !== -1 ? ' ' + r.mk : '')).join(', ');
   return t;
 }
@@ -11153,6 +11159,54 @@ function dsReportWire(v){
   const b = v.querySelector('#dsCopy'); if(!b) return;
   b.onclick = ()=>{ const t = dsReportText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>{ b.textContent = 'Copied'; setTimeout(()=>{ b.textContent = 'Copy report'; }, 2000); }).catch(()=> window.prompt('Copy:', t)); };
   [...v.querySelectorAll('.ds-rep [data-catgo]')].forEach(x=> x.onclick = ()=>{ const t = document.getElementById(x.dataset.catgo); if(t) t.click(); });
+}
+
+/* ---------- Keepa token status (Dec 12, MJ) ----------
+   From tokens.json (Keepa_Status.gs, about every 30 minutes, 0 tokens): how many tokens the
+   shared key has, how the last 24 hours went, and which of our reads is waiting for tokens. */
+function dsTokensLine(){
+  const k = DS_RAW && DS_RAW.tokens; if(!k || !k.now) return '';
+  const d = k.day || {};
+  const m = String(k.now.t || '').match(/(\d{1,2}):(\d{2})$/), at = m ? ((+m[1] % 12) || 12) + ':' + m[2] + (+m[1] < 12 ? ' AM' : ' PM') + ' ET' : '';
+  return k.now.left + ' tokens left (most 300) at ' + at + (d.samples ? '; last 24 hours empty ' + d.empty + '% of the time' : '') +
+    (k.runs && k.runs.length ? '; waiting: ' + k.runs.map(dsRunTxt).join(', ') : '; no read waiting');
+}
+function dsRunTxt(r){
+  return r.name + (r.at !== undefined ? ' (' + r.at + (r.of ? ' of ' + r.of : '') + ' read)' : r.left !== undefined ? ' (' + r.left + ' left)' : r.tries !== undefined ? ' (try ' + r.tries + ' of 6)' : '') + (r.day ? ' from ' + r.day : '');
+}
+function dsTokensHtml(){
+  const k = DS_RAW && DS_RAW.tokens;
+  if(k === null) return '<section class="ds-tok"><div class="ds-rep-h"><h3>Keepa tokens</h3><span class="ds-tag ds-error">Error</span></div><div class="mut" style="font-size:.8rem">tokens.json did not load. Click ↻ Refresh.</div></section>';
+  if(!k || !k.now) return '<section class="ds-tok"><div class="ds-rep-h"><h3>Keepa tokens</h3><span class="ds-tag ds-none">No data</span></div><div class="mut" style="font-size:.8rem">Paste Keepa_Status.gs and the new Keepa_Audit.gs into CPC Keepa Fetcher, then run pushTokensJson once.</div></section>';
+  const p = k.plan || {cap: 300, perMinute: 5, perDay: 7200, ourDay: 700}, d = k.day || {}, u = dsWhen(k.updated);
+  const ageMin = u ? (dsNowEt() - u.t) / 60000 : 9999;
+  const left = k.now.left, cls = left <= 0 ? 'ds-old' : left < 30 ? 'ds-part' : 'ds-ok';
+  const hm = t=> { const m = String(t || '').match(/(\d{1,2}):(\d{2})$/); if(!m) return ''; const h = +m[1]; return (h % 12 || 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM') + ' ET'; };
+  const pts = (k.series || []).map(x=> Math.max(-60, Math.min(p.cap, x[1])));
+  let spark = '';
+  if(pts.length > 2){
+    const W = 260, H = 46, y = v=> (H - 4) - ((v + 60) / (p.cap + 60)) * (H - 8), x = i=> 2 + i * (W - 4) / (pts.length - 1);
+    spark = `<svg class="ds-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Keepa tokens, last 24 hours"><title>Keepa tokens, last 24 hours (dashed line = 0)</title>` +
+      `<line x1="2" x2="${W - 2}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" class="z"/>` +
+      `<polyline points="${pts.map((v, i)=> x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/></svg>`;
+  }
+  const runs = (k.runs || []).length ? k.runs.map(r=> `<span class="ds-tag ds-part">${esc(dsRunTxt(r))}, resumes on its own</span>`).join(' ') : '<span class="ds-tag ds-ok">✓ None of our reads is waiting</span>';
+  let advice; const waiting = (k.runs || []).length;
+  const busy = (d.empty || 0) >= 10 || (d.low || 0) >= 40;
+  if(ageMin > 75) advice = 'The token status has not updated since ' + (u ? u.txt + ' ' + hm(k.updated) : 'it started') + '. The token log may be off: run setupKeepaTokenLog() once in CPC Keepa Fetcher.';
+  else if(left <= 0 || waiting) advice = (left <= 0 ? 'The shared key is empty right now' : 'The shared key is low right now') +
+    (waiting ? ', so ' + waiting + ' of our reads ' + (waiting === 1 ? 'is' : 'are') + ' waiting. ' + (waiting === 1 ? 'It resumes on its own and publishes when done' : 'They resume on their own and publish when done') + '; nothing to do.' : '. Our next read waits and resumes on its own.') +
+    (busy ? ' Another user on the key takes most of the tokens (our planned use is about ' + p.ourDay + ' of ' + p.perDay.toLocaleString() + ' a day). Only a key of our own would stop the waiting (Sam or Jack to decide).' : '');
+  else if(busy) advice = 'Another user on the shared key takes most of the tokens (our planned use is about ' + p.ourDay + ' of ' + p.perDay.toLocaleString() + ' a day). Our reads pause and resume until they finish, so they finish later, not wrong. Only a key of our own would stop the waiting (Sam or Jack to decide).';
+  else advice = 'Tokens are available, so our reads should finish on time.';
+  return '<section class="ds-tok"><div class="ds-rep-h"><h3>Keepa tokens</h3>' +
+    `<span class="ds-tag ${cls}">${left} left of ${p.cap} at ${esc(hm(k.now.t))}</span>` +
+    `<span class="mut" style="font-size:.78rem">refills ${p.perMinute} a minute (${p.perDay.toLocaleString()} a day), shared with other users · updated ${esc(hm(k.updated))}</span></div>` +
+    '<div class="ds-tok-b">' + spark + '<div style="flex:1;min-width:16rem">' +
+    (d.samples ? `<div style="font-size:.8rem">Last 24 hours: average <b>${d.avg}</b>, lowest <b>${d.min}</b>, highest <b>${d.max}</b> · empty (0 or less) <b>${d.empty}%</b> of the time · under 30 <b>${d.low}%</b>` +
+      (k.lastFull ? ` · last full ${esc((dsWhen(k.lastFull) || {}).txt || '')} ${esc(hm(k.lastFull))}` : '') + '</div>' : '') +
+    `<div style="margin:.35rem 0">Waiting for tokens: ${runs}</div>` +
+    `<div style="font-size:.8rem"><b>What it means:</b> ${esc(advice)}</div></div></div></section>`;
 }
 
 load().then(()=> dsLoad(false), ()=> dsLoad(false));
