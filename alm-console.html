@@ -913,6 +913,29 @@ a.idl:hover{color:var(--accent);border-bottom-style:solid}
 .lp-explain{margin-top:.4rem;font-size:.82rem;line-height:1.45}
 .lp-explain p{margin:.2rem 0}
 .cov-tag{font-size:.7rem;border-radius:6px;padding:.12rem .5rem;border:1px solid}
+/* Dec 11 (MJ): BFCM Watch hidden until next year's event (remove this line to show it again) */
+#bfBtn,#mSel option[value="bfBtn"]{display:none !important}
+/* Dec 11 (MJ): data status tag and menu dot */
+.ds-tag{display:inline-block;font-size:.7rem;line-height:1.35;border-radius:6px;padding:.12rem .5rem;border:1px solid;white-space:normal;cursor:help}
+.ds-tag.ds-ok{color:#7fd3a8;border-color:#2c5e46;background:#16301f}
+.ds-tag.ds-part{color:#ffe08a;border-color:#7a5a12;background:#33280c}
+.ds-tag.ds-old{color:#ffb4a8;border-color:#6b2c25;background:#3a1612}
+.ds-tag.ds-none{color:#c9d3df;border-color:#3a4452;background:#1d232c}
+.ds-tag.ds-error{color:#fff;border-color:#a3271c;background:#7a1d15}
+.dsdot.ds-error{background:#ff3b2f;box-shadow:0 0 0 2px rgba(255,59,47,.35)}
+.ds-rep{margin:1.2rem 0 .6rem}
+.ds-rep-h{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.ds-rep-h h3{margin:0 .4rem 0 0;font-size:1.05rem}
+.ds-rep-h #dsCopy{margin-left:auto}
+.ds-rep-t{table-layout:fixed;width:100%}
+.ds-rep-t th,.ds-rep-t td{white-space:normal !important;vertical-align:top;font-size:.8rem;line-height:1.4;overflow-wrap:anywhere}
+.ds-rep-t th:nth-child(1){width:11%}.ds-rep-t th:nth-child(2){width:5%}.ds-rep-t th:nth-child(3){width:22%}
+.ds-rep-t th:nth-child(4){width:30%}.ds-rep-t th:nth-child(5){width:32%}
+.dsdot{display:inline-block;width:.5rem;height:.5rem;border-radius:50%;margin-right:.35rem;vertical-align:middle;flex:0 0 auto}
+#sideNav .ng-b button{position:relative;padding-left:1.2rem !important}
+#sideNav .ng-b button > .dsdot{position:absolute;left:.42rem;top:50%;margin:-.25rem 0 0 0}
+.dsdot.ds-ok{background:#3fb97a}.dsdot.ds-part{background:#e0b030}.dsdot.ds-old{background:#e0563f}.dsdot.ds-none{background:#6b7685}
+.badge.pc.pc-old{background:#3a4452 !important;color:#aab4c0 !important;text-decoration:line-through;text-decoration-thickness:1px}
 .cov-tag.ok{color:#7fd3a8;border-color:#2c5e46;background:#16301f}
 .cov-tag.bad{color:#ffb4a8;border-color:#6b2c25;background:#3a1612}
 .cov-list{background:#3a1612;color:#ffd9d2;font-size:.74rem;border-radius:8px;padding:.45rem .7rem;margin:-.2rem 0 .55rem;display:flex;flex-wrap:wrap;gap:.3rem .9rem}
@@ -7975,10 +7998,13 @@ function navPercents(){
     const show = us !== null ? us : ca;
     // US and CA side by side (MJ, Oct 30), each badge opens the module on that marketplace
     const hasCa = NAV_CA.indexOf(id) !== -1;
-    const bdg = (mk, v)=> v === null ? `<span class="badge pc pc-n mkb" data-mk="${mk}" title="No ${mk} data yet">\u2014</span>`
-      : `<span class="badge pc ${PCT_CLS(v)} mkb" data-mk="${mk}"${mk === 'US' ? ` data-pct="${v}"` : ''} title="Open on Amazon ${mk}">${v}%</span>`;
-    const html = name + (hasCa ? `<span class="mkl">US</span>${bdg('US', us)}<span class="mkl">CA</span>${bdg('CA', ca)}`
-      : (show === null ? '' : `<span class="badge pc ${PCT_CLS(show)}" data-pct="${us === null ? '' : us}">${show}%</span><span class="mkl">US only</span>`));
+    // Dec 11 (MJ): a dot for the data status, and an old module's % turns gray and crossed out
+    const dsOld = mk=>{ try { const s = dsStatus(id, mk); return s && s.state === 'old' ? s : null; } catch(e){ return null; } };
+    const bdg = (mk, v)=>{ const o = dsOld(mk); return v === null ? `<span class="badge pc pc-n mkb" data-mk="${mk}" title="No ${mk} data yet">\u2014</span>`
+      : `<span class="badge pc ${o ? 'pc-old' : PCT_CLS(v)} mkb" data-mk="${mk}"${mk === 'US' && !o ? ` data-pct="${v}"` : ''} title="${o ? 'Old data: last read ' + esc(o.when) + '. ' : ''}Open on Amazon ${mk}">${v}%</span>`; };
+    const oUs = dsOld('US');
+    const html = (typeof dsDot === 'function' ? dsDot(id) : '') + name + (hasCa ? `<span class="mkl">US</span>${bdg('US', us)}<span class="mkl">CA</span>${bdg('CA', ca)}`
+      : (show === null ? '' : `<span class="badge pc ${oUs ? 'pc-old' : PCT_CLS(show)}" data-pct="${us === null || oUs ? '' : us}"${oUs ? ` title="Old data: last read ${esc(oUs.when)}"` : ''}>${show}%</span><span class="mkl">US only</span>`));
     if(b.innerHTML !== html) b.innerHTML = html;
     const mo = document.querySelector('#mSel option[value="' + id + '"]');
     if(mo){ const t = name + (hasCa ? ` \u00b7 US ${us === null ? '\u2014' : us + '%'} \u00b7 CA ${ca === null ? '\u2014' : ca + '%'}` : (show === null ? '' : ' \u00b7 ' + show + '%')); if(mo.textContent !== t) mo.textContent = t; }
@@ -7987,11 +8013,16 @@ function navPercents(){
   // Catalog: the average of every module's US and CA %
   const cb = document.getElementById('catalogBtn');
   if(cb){ const v = catalogScore();
-    const html = 'Catalog' + (v === null ? '' : `<span class="badge pc ${PCT_CLS(v)}">${v}%</span>`); if(cb.innerHTML !== html) cb.innerHTML = html; cb.title = 'Average of the eight report numbers, US and CA combined';
+    let cdot = ''; try { const ws = ['rvBtn','quickCat','vrBtn','lcBtn','lpBtn','bbBtn','bsBtn'].map(dsWorst).filter(Boolean); if(ws.length){ const w = ws.reduce((a, x)=> DS_RANK[x.state] > DS_RANK[a.state] ? x : a); cdot = `<i class="dsdot ds-${w.state}" title="${esc(w.state === 'ok' ? 'All Catalog numbers are from complete, current reads' : 'At least one Catalog number is from ' + (w.state === 'old' ? 'old' : w.state === 'part' ? 'a partial' : 'no') + ' data. Open the Catalog page to see which.')}"></i>`; } } catch(e){}
+    const html = cdot + 'Catalog' + (v === null ? '' : `<span class="badge pc ${PCT_CLS(v)}">${v}%</span>`); if(cb.innerHTML !== html) cb.innerHTML = html; cb.title = 'Average of the eight report numbers, US and CA combined';
     const mo = document.querySelector('#mSel option[value="catalogBtn"]'); if(mo) mo.textContent = 'Catalog' + (v === null ? '' : ' \u00b7 ' + v + '%'); }
+  // Dec 11 (MJ): Measurements and Family Ratings have no %, but still show the data dot
+  [['msBtn', 'Measurements'], ['frBtn', 'Family Ratings']].forEach(([id, name])=>{
+    const b = document.getElementById(id); if(!b || typeof dsDot !== 'function') return;
+    const html = dsDot(id) + name; if(b.innerHTML !== html) b.innerHTML = html; });
   // Master SKU keeps a gray count of Plytix checks
   const pb = document.getElementById('prBtn');
-  if(pb && typeof PR !== 'undefined' && PR.length){ const n = prRows().filter(r=> r.chk.length).length; const html = 'Master SKU' + (n ? `<span class="badge pc pc-n">${n} to fix</span>` : ''); if(pb.innerHTML !== html) pb.innerHTML = html; }
+  if(pb && typeof PR !== 'undefined' && PR.length){ const n = prRows().filter(r=> r.chk.length).length; const html = (typeof dsDot === 'function' ? dsDot('prBtn') : '') + 'Master SKU' + (n ? `<span class="badge pc pc-n">${n} to fix</span>` : ''); if(pb.innerHTML !== html) pb.innerHTML = html; }
 }
 /* Group labels: the average % of the modules in the group (US) */
 function ngTotals(){
@@ -8535,20 +8566,29 @@ function renderOverview(){
   const stale = rep.filter(r=> updOf(r.k).old).map(r=> r.label);
   const tip = rep.map(r=>{ const u = updOf(r.k); return r.label + ': ' + (u.txt || 'not loaded'); }).join('\n');
   const headUpd = newest ? `<span class="upd${stale.length ? ' old' : ' quiet'}" title="${esc(tip)}">${stale.length ? esc(stale.join(', ')) + ' over a day old' : 'Updated ' + esc(newest.txt.replace(/,.*$/, ''))}</span>` : '';
-  let html = '<section class="cpt-top"><div class="cpt-head"><h2>Catalog</h2><span class="sub">US and CA combined</span>' + headUpd + '</div></section>'+
+  // Dec 11 (MJ): the header names the numbers that are not from a complete, current read (Data column below)
+  let dsHead = headUpd;
+  try { if(DS_RAW){ const bad = {old: [], part: []};
+    rep.forEach(r=>{ const w = dsWorst(r.btn); if(w && bad[w.state] && bad[w.state].indexOf(r.label) === -1) bad[w.state].push(r.label); });
+    dsHead = !bad.old.length && !bad.part.length ? '<span class="ds-tag ds-ok">\u2713 Every number is from a complete, current read</span>'
+      : (bad.old.length ? `<span class="ds-tag ds-old">Old data: ${esc(bad.old.join(', '))}</span>` : '') + (bad.part.length ? `<span class="ds-tag ds-part">Partial read: ${esc(bad.part.join(', '))}</span>` : ''); } } catch(e){}
+  let html = '<section class="cpt-top"><div class="cpt-head"><h2>Catalog</h2><span class="sub">US and CA combined</span>' + dsHead + '</div></section>'+
     '<div class="cpt-tools"><button id="catCopy">Copy summary</button></div>'+
-    '<table class="cpt-table lc-table"><thead><tr><th>Metric</th><th class="c">US + CA</th><th class="c">US</th><th class="c">CA</th><th class="c">Source</th><th></th></tr></thead><tbody>'+
+    '<table class="cpt-table lc-table"><thead><tr><th>Metric</th><th class="c">US + CA</th><th class="c">US</th><th class="c">CA</th><th class="c">Data</th><th class="c">Source</th><th></th></tr></thead><tbody>'+
     rep.map(r=> `<tr><td><b>${esc(r.label)}</b></td>`+
       `<td class="c"><span class="lcchip ${r.pct === null ? 'lc-gray' : r.pct >= 100 ? 'lc-ok' : r.pct >= 95 ? 'lc-small' : 'lc-bad'}" style="font-size:1rem">${r.pct === null ? '\u2014' : r.pct + '%'}</span><div class="mut" style="font-size:.75rem">${r.den ? C([r.num, r.den]) : ''}</div></td>`+
       `<td class="c">${P(r.us)}<div class="mut" style="font-size:.75rem">${C(r.us)}</div></td>`+
       `<td class="c">${P(r.ca)}<div class="mut" style="font-size:.75rem">${C(r.ca)}</div></td>`+
+      `<td class="c" style="max-width:15rem">${DS_RAW ? dsChip(r.btn) : ''}</td>`+
       `<td class="c"><button class="work" data-catsrc="${r.k}">Source</button></td>`+
       `<td><button class="work" data-catgo="${r.btn}">Open \u2192</button></td></tr>`).join('')+
     '</tbody></table>'+
+    (DS_RAW ? dsReportHtml() : '')+
     catHistHtml(rep)+
 '';
   v.innerHTML = html;
   catHistWire(v);
+  try { dsReportWire(v); } catch(e){}
   [...v.querySelectorAll('[data-catgo]')].forEach(b=> b.onclick = ()=>{ const t = document.getElementById(b.dataset.catgo); if(t) t.click(); });
   [...v.querySelectorAll('[data-catsrc]')].forEach(b=> b.onclick = ()=> openCatSrc(b.dataset.catsrc));
   const cp = document.getElementById('catCopy'); if(cp) cp.onclick = ()=>{
@@ -9015,7 +9055,7 @@ function rvNotUseful(p, brand){
   if(f === 'Page' && /captcha|robot|blocked/i.test(String(p.page || ''))) return true;   // the check was blocked, not a listing problem
   return false;
 }
-function buildRv(j){ RV_ERR = ''; RV = j || {};
+function buildRv(j){ RV_ERR = ''; RV = j || {}; try { if(typeof DS_RAW !== 'undefined' && DS_RAW) stKeepaMerge(); } catch(e){}
   (RV.rows || []).forEach(r=>{ r.problems = (r.problems || []).filter(p=> !rvNotUseful(p, r.brand)); }); }
 function rvLocal(){ try { return JSON.parse(localStorage.getItem('rv_marks') || '{}'); } catch(e){ return {}; } }
 function rvMarkOf(r){
@@ -10331,7 +10371,7 @@ VIEW_F_DEF.st = JSON.parse(JSON.stringify(ST_F_DEF));
 const hRefresh = document.getElementById('hRefresh'), hReset = document.getElementById('hReset');
 hRefresh.onclick = async ()=>{
   hRefresh.disabled = true; hRefresh.textContent = '\u21bb Refreshing\u2026';
-  try { await load(true); hRefresh.textContent = '\u21bb Refreshed ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); }
+  try { await load(true); await dsLoad(true); hRefresh.textContent = '\u21bb Refreshed ' + new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}); }
   catch(e){ hRefresh.textContent = '\u21bb Refresh failed, try again'; }
   hRefresh.disabled = false;
   setTimeout(()=>{ hRefresh.textContent = '\u21bb Refresh'; }, 4000);
@@ -10399,7 +10439,7 @@ function stockKeep(rows, mk){
   ['renderCpt','renderBb','renderLc','renderLp','renderVariation','renderBsr','renderProducts','renderMeasurements',
    'renderReview','renderStrike','renderCategory','renderXc','renderBf','renderFr'].forEach(n=>{   /* renderXc added Nov 12: top bar filters on Cross Channel */ const f = g[n]; if(typeof f !== 'function') return;
     g[n] = function(){ const was = STOCK_ON; STOCK_ON = true; try { gfModuleBlank(); } catch(e){}
-      try { return f.apply(this, arguments); } finally { STOCK_ON = was; try { ensureClearBtn(); } catch(e){} try { ensureCoverage(); } catch(e){} try { curModPaint(); } catch(e){} try { ensureScoreTile(); } catch(e){} try { normalizeUi(); } catch(e){} try { groupTilesAll(); } catch(e){} } }; });
+      try { return f.apply(this, arguments); } finally { STOCK_ON = was; try { ensureClearBtn(); } catch(e){} try { ensureCoverage(); } catch(e){} try { curModPaint(); } catch(e){} try { ensureScoreTile(); } catch(e){} try { normalizeUi(); } catch(e){} try { dsStamp(); } catch(e){} try { groupTilesAll(); } catch(e){} } }; });
   ['navPercents','modPct'].forEach(n=>{ const f = g[n]; if(typeof f !== 'function') return;
     g[n] = function(){ const was = STOCK_ON; STOCK_ON = false; try { return f.apply(this, arguments); } finally { STOCK_ON = was; } }; });
 })();
@@ -10818,7 +10858,302 @@ document.getElementById('bReset').onclick = ()=>{
   clearChips('ptiers','ptierBox','ptierAll');
 };
 
-load();
+/* ---------- Data status on every module and in the menu (Dec 11, MJ) ----------
+   One tag per module that says, in plain words:
+     Complete  every active listing was read in the last run
+     Partial   the last run read only some of them (shows "N of M")
+     Old       the last read is older than the module's schedule (daily: 26 hours; weekly pages: 8 days)
+     No data   nothing published yet
+   plus when the data was read and where it came from. The menu shows the same thing:
+   a small dot before each module (green, amber, red, gray), and an old module's
+   percentage turns gray so a stale number is never mistaken for today's.
+   Reads the published files only: no scripts run, no Keepa tokens. */
+const DS_BASE = 'https://raw.githubusercontent.com/mjbaguhin/cpc-tracker/main/';
+const DS_FILES = ['cpt', 'buybox', 'ca', 'copy', 'category', 'variation', 'measurements', 'bsr', 'review', 'familystars', 'walmart', 'shopify', 'products'];
+let DS_RAW = null;
+const DS_VIEW = {cpt:'cptBtn', bb:'bbBtn', lp:'lpBtn', st:'stBtn', lc:'lcBtn', category:'quickCat', vr:'vrBtn', ms:'msBtn', rv:'rvBtn', bs:'bsBtn', xc:'xcBtn', fr:'frBtn', pr:'prBtn'};
+const DS_CA = ['bbBtn', 'lpBtn', 'lcBtn', 'quickCat', 'vrBtn', 'msBtn', 'rvBtn', 'bsBtn'];
+async function dsLoad(fresh){
+  const out = {};
+  await Promise.all(DS_FILES.map(f=> grab(DS_BASE + f + '.json', 'json', fresh).then(j=>{ out[f] = j; }).catch(()=>{ out[f] = null; })));
+  DS_RAW = out;
+  try { stKeepaMerge(); } catch(e){ console.warn('strike from Keepa', e); }
+  try { navPercents(); } catch(e){}
+  try { dsStamp(); } catch(e){}
+  try { if(S.view === 'catalog') render(); } catch(e){}
+}
+function dsNowEt(){
+  try {
+    const p = new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false}).formatToParts(new Date());
+    const g = k=> +((p.find(x=> x.type === k) || {}).value || 0);
+    return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'));
+  } catch(e){ return Date.now() - 5 * 3600e3; }
+}
+// "2026-12-11 13:00" or "2026-12-11" (ET) -> {t, txt, timed}
+function dsWhen(s){
+  const m = String(s || '').match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/); if(!m) return null;
+  const timed = m[4] !== undefined;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3], timed ? +m[4] : 23, timed ? +m[5] : 59);   // a date alone counts as the end of that day
+  const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1];
+  let txt = mon + ' ' + (+m[3]);
+  // Dec 11 (MJ): the date is enough, no time
+  return {t, txt, timed};
+}
+function dsMkOf(id){
+  try {
+    if(['cptBtn','bbBtn','lpBtn','lcBtn'].indexOf(id) !== -1) return MK2 || 'US';
+    if(id === 'quickCat') return CG_F.mk || 'US'; if(id === 'vrBtn') return VR_F.mk || 'US';
+    if(id === 'bsBtn') return BS_F.mk || 'US'; if(id === 'msBtn') return MS_F.mk || 'US';
+    if(id === 'rvBtn') return RV_F.mk || 'US';
+  } catch(e){}
+  return 'US';
+}
+// The status of one module on one marketplace
+function dsStatus(id, mk){
+  const R = DS_RAW; if(!R) return null;
+  const act = (typeof activeOf === 'function') ? activeOf(mk) : [];
+  const A = new Set(), K = new Set(); act.forEach(a=>{ if(a.asin) A.add(a.asin); if(a.sku) K.add(a.sku); });
+  const isAct = r=> !act.length || A.has(r.asin) || K.has(r.sku) || K.has(r.usSku);
+  // newest read date among active rows, and how many active listings carry it
+  const lastRead = (rows, get)=>{
+    rows = (rows || []).filter(isAct); let last = '';
+    rows.forEach(r=>{ const d = String(get(r) || '').slice(0, 10); if(d > last) last = d; });
+    return {last, read: last ? rows.filter(r=> String(get(r) || '').slice(0, 10) === last).length : 0, rows: rows.length};
+  };
+  const mkRows = (j, k)=> ((j && j[k]) || []).filter(r=> (r.mk || 'US') === mk);
+  let when = '', src = '', read = null, exp = act.length || null, hours = mk === 'CA' ? 74 : 26, note = '';
+  // Dec 12: a data file that failed to load is an error, not "no data"
+  const fileOf = {cptBtn: mk === 'CA' ? 'ca' : 'cpt', lpBtn: mk === 'CA' ? 'ca' : 'cpt', bbBtn: mk === 'CA' ? 'ca' : 'buybox', lcBtn: mk === 'CA' ? 'ca' : 'copy',
+    quickCat: 'category', vrBtn: 'variation', msBtn: 'measurements', bsBtn: 'bsr', stBtn: 'review', rvBtn: 'review', xcBtn: 'walmart', frBtn: 'familystars', prBtn: 'products'}[id];
+  if(fileOf && R[fileOf] === null) return {state: 'error', when: '', src: '', read: null, exp: null, note: 'The file ' + fileOf + '.json did not load'};
+  switch(id){
+    case 'cptBtn': case 'lpBtn': {
+      if(mk === 'CA'){ const j = R.ca; if(!j || !j.cpt) return dsNone(); const L = lastRead(j.cpt, r=> r.d); when = L.last; read = L.read; src = 'Keepa'; break; }
+      const j = R.cpt; if(!j || !j.rows) return dsNone();
+      const L = lastRead(j.rows, r=> r.d), at = (j.rows.find(r=> r.d === L.last && r.at) || {}).at;
+      when = L.last + (at ? ' ' + at : ''); read = L.read;
+      const s = j.source || {};
+      src = s.from === "Amazon via Haris's table" ? "Amazon (Haris's table)" + (s.keepa ? ', ' + s.keepa + ' from Keepa' : '') : 'Keepa';
+      if(s.check && s.check.compared) note = 'Cross-check with Keepa: ' + (s.check.cptChecked ? s.check.cptDiff + ' CPT and ' : '') + s.check.bbDiff + ' Buy Box differences out of ' + s.check.compared;
+      break; }
+    case 'bbBtn': {
+      const rows = mk === 'CA' ? (R.ca && R.ca.bb) : (R.buybox && R.buybox.rows); if(!rows) return dsNone();
+      const L = lastRead(rows, r=> r.d); when = L.last; read = L.read; src = 'Keepa'; break; }
+    case 'lcBtn': {
+      const rows = mk === 'CA' ? (R.ca && R.ca.copy) : (R.copy && R.copy.rows); if(!rows) return dsNone();
+      const L = lastRead(rows, r=> r.liveChecked); when = L.last; read = L.read; src = 'Keepa'; break; }
+    case 'quickCat': { const rows = mkRows(R.category, 'rows'); if(!rows.length) return dsNone(); const L = lastRead(rows, r=> r.liveChecked); when = L.last; read = L.read; src = 'Keepa'; break; }
+    case 'vrBtn': { const rows = mkRows(R.variation, 'rows'); if(!rows.length) return dsNone(); const L = lastRead(rows, r=> r.liveChecked); when = L.last; read = L.read; src = 'Keepa'; break; }
+    case 'msBtn': { const rows = mkRows(R.measurements, 'rows'); if(!rows.length) return dsNone(); const L = lastRead(rows, r=> (r.kp || {}).d); when = L.last; read = L.read; src = 'Keepa and the Amazon fee file'; break; }
+    case 'bsBtn': { const rows = mkRows(R.bsr, 'rows').filter(r=> !r.nolive); if(!rows.length) return dsNone(); const L = lastRead(rows, r=> (r.rk || {}).d); when = L.last; read = L.read; src = 'Keepa'; break; }
+    case 'stBtn': {
+      if(typeof RV !== 'undefined' && RV && RV.strikeSrc === 'Keepa'){   // Dec 12: from the Keepa Buy Box read
+        const L = lastRead((RV.strike || []).map(r=> ({asin: r.asin, sku: r.sku, d: String(r.d).slice(0, 10)})), r=> r.d);
+        when = L.last; read = L.read; src = 'Keepa (Buy Box read)';
+        note = 'Amazon pages are blocked for Cowork, so this comes from Keepa\u2019s record of the strike-through on the Buy Box offer';
+        break; }
+      const j = R.review; if(!j) return dsNone();
+      const cov = (j.pageCoverage || []).find(c=> /strike/i.test(c.check || '')) || {};
+      const L = lastRead((j.strike || []).filter(r=> (r.mk || 'US') === mk), r=> r.d);
+      when = L.last || cov.date || ''; read = L.read; exp = cov.expected || L.rows || null; src = 'Cowork (Amazon product pages)'; break; }
+    case 'rvBtn': {
+      const j = R.review; if(!j) return dsNone();
+      const cov = (j.pageCoverage || []).find(c=> /weekly/i.test(c.check || '')) || {};
+      when = cov.date || j.round || ''; read = cov.read === undefined ? null : cov.read; exp = cov.expected || null; hours = 8 * 24;
+      src = 'Cowork (Amazon product pages)'; note = 'Both marketplaces are read in the same weekly page check'; break; }
+    case 'xcBtn': {
+      const w = R.walmart, s = R.shopify; if(!w && !s) return dsNone();
+      // Dec 12: Cowork reads Walmart's whole item list, so a SKU missing from the last read is no longer on
+      // Walmart (Run Log 12-10: 7 items left the list). That is not a partial read.
+      when = (w && w.read) || ''; read = w ? (w.rows || []).filter(r=> r.d === w.read).length : null; exp = read;
+      const gone = w ? (w.rows || []).filter(r=> r.d !== w.read).length : 0;
+      const bad = ((s && s.stores) || []).filter(x=> !x.ok).map(x=> x.brand);
+      src = 'Walmart Seller Center (Cowork) and Shopify';
+      note = 'Shopify ' + (s && s.updated ? dsWhen(s.updated).txt : 'not read') + (bad.length ? ', not read for ' + bad.join(', ') : '');
+      if(gone) note += '\n' + gone + ' Walmart SKUs were not in the last Walmart list (no longer on Walmart)';
+      if(bad.length && read !== null && read >= exp) read = exp - 1;   // a store that was not read makes the run partial
+      break; }
+    case 'frBtn': {
+      const j = R.familystars; if(!j || !j.fams) return dsNone();
+      let last = ''; j.fams.forEach(f=>{ const d = String(f.d || '').slice(0, 10); if(d > last) last = d; });   // families, not listings
+      when = last || String(j.updated || '').slice(0, 10); read = j.fams.length; exp = j.fams.length; hours = 8 * 24; src = 'Cowork (Amazon review pages)'; break; }
+    case 'prBtn': {
+      const j = R.products; if(!j || !j.rows) return dsNone();
+      when = j.updated || ''; read = j.rows.length; exp = j.rows.length; src = 'Master SKU sheet (Plytix)';
+      if(j.missingColumns && j.missingColumns.length){ note = 'Missing columns: ' + j.missingColumns.join(', '); read = exp - 1; }
+      break; }
+    default: return null;
+  }
+  // Modules that leave out-of-stock listings use the FBA stock date; say so when it is over 2 days old
+  let stock = '';
+  if(['cptBtn','bbBtn','lpBtn','quickCat','vrBtn','rvBtn','stBtn','bsBtn'].indexOf(id) !== -1){
+    try { const sd = dsWhen(mk === 'CA' ? META.srcCa : META.srcUs); if(sd){ note = (note ? note + '\n' : '') + 'In-stock counts use FBA stock from ' + sd.txt;
+      if((dsNowEt() - sd.t) / 3600e3 > 48) stock = 'stock from ' + sd.txt; } } catch(e){}
+  }
+  const w = dsWhen(when); if(!w) return dsNone(src);
+  const age = (dsNowEt() - w.t) / 3600e3;
+  const old = age > hours;
+  const part = read !== null && exp && read < exp;
+  const state = old ? 'old' : part ? 'part' : 'ok';
+  return {state, when: w.txt, src, read, exp, note, hours, stock};
+}
+function dsNone(src){ return {state: 'none', when: '', src: src || '', read: null, exp: null, note: ''}; }
+const DS_WORD = {ok: 'Complete', part: 'Partial', old: 'Old', none: 'No data', error: 'Error'};
+function dsText(s){
+  if(!s) return '';
+  const n = s.read !== null && s.exp ? s.read + ' of ' + s.exp + (s.state === 'part' ? ' read' : '') : '';
+  return [DS_WORD[s.state] + (s.state === 'old' ? ': last read ' + s.when : ''), n, s.state === 'old' ? '' : s.when, s.src, s.stock].filter(Boolean).join(' · ');
+}
+function dsTip(s){
+  if(!s) return '';
+  const why = s.state === 'error' ? 'The data file did not load.' : s.state === 'old' ? 'Older than this module’s schedule (' + (s.hours > 26 ? 'weekly' : 'daily') + '), so the numbers may be out of date.'
+    : s.state === 'part' ? 'The last run did not read every active listing.' : s.state === 'none' ? 'Nothing published yet.' : 'Every active listing was read in the last run.';
+  return why + (s.note ? '\n' + s.note : '');
+}
+// worst status of a module across its marketplaces
+const DS_RANK = {error: 4, old: 3, part: 2, none: 1, ok: 0};
+function dsWorst(id){
+  const mks = DS_CA.indexOf(id) !== -1 ? ['US', 'CA'] : ['US'];
+  let w = null; mks.forEach(mk=>{ const s = dsStatus(id, mk); if(s && (!w || DS_RANK[s.state] > DS_RANK[w.state])) w = Object.assign({mk}, s); });
+  return w;
+}
+function dsDot(id){
+  const w = dsWorst(id); if(!w) return '';
+  return `<i class="dsdot ds-${w.state}" title="${esc((DS_CA.indexOf(id) !== -1 ? w.mk + ': ' : '') + dsText(w))}"></i>`;
+}
+function dsChip(id, mk){
+  const s = mk ? dsStatus(id, mk) : dsWorst(id); if(!s) return '';
+  return `<span class="ds-tag ds-${s.state}" title="${esc(dsTip(s))}">${s.state === 'ok' ? '✓ ' : ''}${esc(dsText(s))}</span>`;
+}
+// Put the tag in the open module's header, replacing the older "Updated" and "covered" tags
+function dsStamp(){
+  const id = DS_VIEW[S.view], head = document.querySelector('#cptView .cpt-head'); if(!id || !head || !DS_RAW) return;
+  const s = dsStatus(id, dsMkOf(id)); if(!s) return;
+  [...head.querySelectorAll(':scope > .upd, :scope > .cpt-live, :scope > .cov-tag.ok, :scope > .ds-tag')].forEach(x=> x.remove());
+  // Listing Review / Strike-through: the old per-run check marks
+  [...head.querySelectorAll(':scope > .cov-tag')].forEach(x=>{ if(/\bread\b/.test(x.textContent)) x.remove(); });
+  head.insertAdjacentHTML('beforeend', dsChip(id, dsMkOf(id)));
+}
+
+/* Strike-through from Keepa (Dec 12, MJ). Since Dec 6 Cowork can't open Amazon pages, so the
+   Strike-through module would stay on the Dec 4 page read. The 9 AM Buy Box read already gets
+   Keepa's "buy box saving basis": the strike-through price Amazon shows on the Buy Box offer, and
+   whether it is a List Price (LISTPRICE) or a was/typical price (WASPRICE). When that read is newer
+   than the last page read, the module uses it for every active US listing. "Was" keeps what the
+   last page read showed, so a strike-through lost or gained since then still stands out. */
+function stKeepaMerge(){
+  if(typeof RV === 'undefined' || !RV || !DS_RAW) return;
+  const rows = ((DS_RAW.buybox || {}).rows || []).filter(r=> r.strike && r.strike.k);
+  if(!rows.length) return;   // Keepa did not send the field (yet): keep the page read
+  const kd = rows.reduce((m, r)=> r.d > m ? r.d : m, '');
+  const cw = RV._cowork || RV.strike || []; RV._cowork = cw;
+  const cwd = cw.reduce((m, r)=>{ const d = String(r.d || '').slice(0, 10); return d > m ? d : m; }, '');
+  if(cwd > kd) return;   // a newer page read wins
+  const byA = {}; cw.forEach(r=>{ if((r.mk || 'US') === 'US') byA[r.asin] = r; });
+  const prod = {}; ((DS_RAW.products || {}).rows || []).forEach(p=>{ if(p.asin && !prod[p.asin]) prod[p.asin] = p; });
+  const money = v=> '$' + Number(v).toFixed(2);
+  const ca = (RV.strike || []).filter(r=> (r.mk || 'US') !== 'US');
+  RV.strike = rows.filter(r=> r.d === kd).map(r=>{
+    const s = r.strike, c = byA[r.asin] || {}, p = prod[r.asin] || {};
+    const shown = s.b !== null && s.b !== undefined;
+    const lab = s.t === 'LISTPRICE' ? 'List Price ' : s.t === 'WASPRICE' ? 'Typical price ' : 'Strike-through ';
+    return {mk: 'US', asin: r.asin, sku: r.sku || c.sku || p.sku || '', tier: r.tier || c.tier || p.tier || '',
+      brand: c.brand || p.brand || '', name: c.name || p.name || '', family: c.family || p.pname || '',
+      shown, page: shown ? lab + money(s.b) : 'None', price: r.bb !== null && r.bb !== undefined ? 'Our price ' + money(r.bb) : '',
+      was: c.page !== undefined ? c.page : null, d: r.d + ' (Keepa)', src: 'Keepa'};
+  }).concat(ca);
+  RV.strikeMissing = (RV.strikeMissing || []).filter(x=> (x.mk || 'US') !== 'US');
+  RV.strikeSrc = 'Keepa';
+}
+
+/* ---------- Data health report on the Catalog page (Dec 12, MJ) ----------
+   Every module and marketplace: its status, last read, what was read, the source,
+   and in plain words what may have happened and what to do. */
+const DS_MODS = [['prBtn','Master SKU'], ['xcBtn','Cross Channel'], ['cptBtn','CPT tracker'], ['bbBtn','Buy Box'], ['lpBtn','List Price'],
+  ['stBtn','Strike-through'], ['lcBtn','Listing Copy'], ['quickCat','Category'], ['vrBtn','Variation'], ['msBtn','Measurements'],
+  ['rvBtn','Listing Review'], ['bsBtn','BSR'], ['frBtn','Family Ratings']];
+// Where each module's data is made (CPC Keepa Fetcher function names and ET times, from Schedule.gs and Publish_Chain.gs)
+function dsHow(id, mk){
+  const ca = {run: 'CA Watch (Mon, Wed, Fri at 12:30 PM ET)', fn: 'runCaWatchScheduled', pub: 'pushCaJson'};
+  switch(id){
+    case 'prBtn': return {run: 'Publish A (5:30 PM ET)', fn: 'pushProductsJson', pub: 'pushProductsJson'};
+    case 'xcBtn': return {run: 'Cowork Walmart step (your morning run) and Publish B for Shopify', fn: 'the Cowork run', pub: 'pushWalmartJson', cowork: 'walmart'};
+    case 'cptBtn': case 'lpBtn': return mk === 'CA' ? ca : {run: 'CPT Watch (3 PM ET)', fn: 'runCptWatch', pub: 'runCptWatch', bq: true};
+    case 'bbBtn': return mk === 'CA' ? ca : {run: 'Buy Box read (9 AM ET)', fn: 'runBuyBoxWatch', pub: 'pushBuyBoxJson'};
+    case 'lcBtn': return mk === 'CA' ? ca : {run: 'Buy Box read (9 AM ET), published by Publish A (5:30 PM ET)', fn: 'runBuyBoxWatch', pub: 'pushCopyJson'};
+    case 'quickCat': return {run: (mk === 'CA' ? 'CA Watch (Mon, Wed, Fri)' : 'Buy Box read (9 AM ET)') + ', published by Publish A (5:30 PM ET)', fn: mk === 'CA' ? 'runCaWatchScheduled' : 'runBuyBoxWatch', pub: 'pushCategoryJson'};
+    case 'vrBtn': return {run: 'Variation run (2 PM ET), published by Publish B (6:15 PM ET)', fn: 'runVariationNow', pub: 'pushVariationJson'};
+    case 'msBtn': return {run: 'Publish B (6:15 PM ET)', fn: 'pushMeasurementsJson', pub: 'pushMeasurementsJson'};
+    case 'bsBtn': return {run: 'Ratings build (4:15 PM ET), published by Publish B (6:15 PM ET)', fn: 'fetchAndPushToGitHub', pub: 'pushBsrJson'};
+    case 'stBtn': return (typeof RV !== 'undefined' && RV && RV.strikeSrc === 'Keepa') ? {run: 'Buy Box read (9 AM ET)', fn: 'runBuyBoxWatch', pub: 'pushBuyBoxJson'} : {run: 'Cowork Strike daily step', fn: 'the Cowork run', pub: 'pushReviewJson', cowork: 'amazon'};
+    case 'rvBtn': return {run: 'Cowork Weekly PDP step', fn: 'the Cowork run', pub: 'pushReviewJson', cowork: 'amazon'};
+    case 'frBtn': return {run: 'Cowork Variant stars step', fn: 'the Cowork run', pub: '', cowork: 'amazon'};
+  }
+  return {run: '', fn: '', pub: ''};
+}
+function dsAdvice(id, mk, s){
+  const h = dsHow(id, mk), st = s.state;
+  if(st === 'ok') return {what: 'Read in full on schedule.', todo: 'Nothing to do.'};
+  if(st === 'error') return {what: 'The console could not load this module’s data file. Usually a short internet or GitHub hiccup; it can also mean the last publish broke the file.',
+    todo: 'Click ↻ Refresh. If it still shows Error, open CPC Keepa Fetcher > Executions and check ' + (h.pub || h.fn) + ' for a red error, then tell Claude what it says.'};
+  if(st === 'none') return {what: 'Nothing has been published for this yet.', todo: h.fn ? 'Run ' + h.fn + ' once in CPC Keepa Fetcher.' : 'Nothing to do yet.'};
+  if(h.cowork === 'amazon'){
+    const todo = id === 'rvBtn' ? 'Title, bullets, description, images, category and variations are already read from Keepa every day. Check the breadcrumb, Item Highlights and Product information by hand for Tier A listings and any listing with an open case, once a week.'
+      : id === 'frBtn' ? 'On Mondays, send Claude a screenshot of each family’s star breakdown for the rating watch.'
+      : 'Paste the latest BuyBox_Watch.gs (Dec 12). After the next 9 AM ET read, this module switches to Keepa and needs no page reads.';
+    return {what: 'Cowork reads this from Amazon pages, and Claude in Chrome has blocked Amazon pages since Dec 6 (the Run Log says "Blocked: site not allowed").', todo};
+  }
+  if(h.cowork === 'walmart'){
+    if(st === 'part') return {what: 'A Walmart store list or a Shopify store was not read in full (see the hover note).', todo: 'Check the Run Log tab for the Walmart step, and run the Cowork Walmart step again if it stopped early.'};
+    return {what: 'The Cowork Walmart step has not run since ' + s.when + '. Cowork runs only when your computer and the Claude app are on.', todo: 'Start the Cowork run, or check the Run Log tab for why the Walmart step stopped.'};
+  }
+  if(st === 'part') return {what: 'The last ' + h.run + ' read only ' + s.read + ' of ' + s.exp + ' active listings. Most likely Keepa tokens ran out before the end (the key is shared with other users), or a listing is new or not on Amazon.',
+    todo: 'It retries on its own. If it is still partial tomorrow, run ' + h.fn + ' once. If the same listings are always missing, check they are live on Amazon ' + mk + '.'};
+  // old
+  if(h.bq) return {what: 'CPT Watch did not run or did not publish since ' + s.when + '. If Haris’s table was over 8 hours old, CPT Watch falls back to Keepa and may have run out of tokens.',
+    todo: 'Run testBqPricing to see how old Haris’s table is, then run runCptWatch. If Haris’s table is old, tell Haris his computer may have missed its runs.'};
+  return {what: 'The ' + h.run + ' did not finish or did not publish since ' + s.when + '. Most likely Keepa tokens ran out, the run hit Google’s time limit, or a publish step failed.',
+    todo: 'Open CPC Keepa Fetcher > Executions and look at ' + h.fn + (h.pub && h.pub !== h.fn ? ' and ' + h.pub : '') + '. If the read finished, run ' + (h.pub || h.fn) + ' to publish it (no Keepa tokens). If it shows an error, tell Claude what it says.'};
+}
+function dsReportRows(){
+  const out = [];
+  DS_MODS.forEach(([id, name])=>{
+    (DS_CA.indexOf(id) !== -1 ? ['US', 'CA'] : ['US']).forEach(mk=>{
+      const s = dsStatus(id, mk); if(!s) return;
+      out.push(Object.assign({id, name, mk: DS_CA.indexOf(id) !== -1 ? mk : 'US', s}, dsAdvice(id, mk, s)));
+    });
+  });
+  return out;
+}
+function dsReportHtml(){
+  const rows = dsReportRows(); if(!rows.length) return '';
+  const n = k=> rows.filter(r=> r.s.state === k).length;
+  const sum = ['error','old','part','none','ok'].filter(k=> n(k)).map(k=> `<span class="ds-tag ds-${k}">${n(k)} ${DS_WORD[k]}</span>`).join(' ');
+  const order = r=> -DS_RANK[r.s.state];
+  return '<section class="ds-rep"><div class="ds-rep-h"><h3>Data health</h3>' + sum +
+    '<button class="work" id="dsCopy" title="Copy this report as text, for Slack or a note">Copy report</button></div>' +
+    '<div class="mut" style="font-size:.78rem;margin:.15rem 0 .5rem">Is each module’s data current and complete? Problems first. Hover a status for details.</div>' +
+    '<table class="cpt-table lc-table ds-rep-t"><thead><tr><th>Module</th><th class="c">Market</th><th>Status</th><th>What may have happened</th><th>What to do</th></tr></thead><tbody>' +
+    rows.slice().sort((a, b)=> order(a) - order(b)).map(r=>
+      `<tr class="ds-r-${r.s.state}"><td><button class="work" data-catgo="${r.id}">${esc(r.name)}</button></td><td class="c">${r.mk}</td>` +
+      `<td>${dsChip(r.id, r.mk)}</td><td>${esc(r.what)}</td><td>${esc(r.todo)}</td></tr>`).join('') +
+    '</tbody></table></section>';
+}
+function dsReportText(){
+  const rows = dsReportRows(), d = dsWhen(new Date(dsNowEt()).toISOString().slice(0, 10));
+  const bad = rows.filter(r=> r.s.state !== 'ok').sort((a, b)=> DS_RANK[b.s.state] - DS_RANK[a.s.state]), ok = rows.filter(r=> r.s.state === 'ok');
+  let t = '*ALM Console data health, ' + (d ? d.txt : '') + '*\n';
+  t += bad.length ? bad.map(r=> '• ' + r.name + (DS_CA.indexOf(r.id) !== -1 ? ' ' + r.mk : '') + ': ' + dsText(r.s) + '. ' + r.todo).join('\n') : '• Every module is complete and current.';
+  if(ok.length && bad.length) t += '\n• Complete and current: ' + ok.map(r=> r.name + (DS_CA.indexOf(r.id) !== -1 ? ' ' + r.mk : '')).join(', ');
+  return t;
+}
+function dsReportWire(v){
+  const b = v.querySelector('#dsCopy'); if(!b) return;
+  b.onclick = ()=>{ const t = dsReportText(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>{ b.textContent = 'Copied'; setTimeout(()=>{ b.textContent = 'Copy report'; }, 2000); }).catch(()=> window.prompt('Copy:', t)); };
+  [...v.querySelectorAll('.ds-rep [data-catgo]')].forEach(x=> x.onclick = ()=>{ const t = document.getElementById(x.dataset.catgo); if(t) t.click(); });
+}
+
+load().then(()=> dsLoad(false), ()=> dsLoad(false));
 
 (function(){ if(window.matchMedia('(max-width:700px)').matches) return;
   const side = document.getElementById('sideNav');
