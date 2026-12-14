@@ -1141,7 +1141,7 @@ main:has(.pw-wrap),#cptView:has(.pw-wrap) *:has(> .pw-wrap){min-width:0}
     <div class="ng"><div class="ng-l">Performance <span class="ng-t" data-ngt="perf"></span></div>
       <div class="ng-b" data-ng="perf"><button id="bsBtn">BSR</button><button id="frBtn">Family Ratings</button></div></div>
     <div id="mSelWrap"><label for="mSel">Module</label><select id="mSel"><optgroup label="Today"><option value="catalogBtn">Catalog</option><option value="prBtn">Master SKU</option><option value="bfBtn">BFCM Watch</option><option value="xcBtn">Cross Channel</option></optgroup><optgroup label="Price and Buy Box"><option value="cptBtn">CPT tracker</option><option value="bbBtn">Buy Box</option><option value="lpBtn">List Price</option><option value="stBtn">Strike-through</option></optgroup><optgroup label="Listing health"><option value="lcBtn">Listing Copy</option><option value="quickCat">Category</option><option value="vrBtn">Variation</option><option value="msBtn">Measurements</option><option value="rvBtn">Listing Review</option></optgroup><optgroup label="Performance"><option value="bsBtn">BSR</option><option value="frBtn">Family Ratings</option></optgroup></select></div>
-    <div class="ng ng-tools"><div class="ng-l">View</div><div class="ng-b"><span id="curMod" title="The module you are on"></span><button id="toggle" aria-expanded="true">Filters</button><span id="hStock" role="group" aria-label="Stock"><span class="stk-l">Stock</span><button data-stk="all" title="Every listing">All</button><button data-stk="in" title="Only listings with FBA stock">In stock</button><button data-stk="oos" title="Only listings with 0 FBA stock">Out of stock</button></span><span class="gf-l" id="gfTierWrap">Tier <button id="gfTierBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Pick one or more tiers">All ▾</button><span id="gfTierPop" hidden><label style="border-bottom:1px solid rgba(255,255,255,.18);padding-bottom:.25rem"><input type="checkbox" id="gfTierAllCb"> <b>All</b></label><label><input type="checkbox" value="A"> Tier A</label><label><input type="checkbox" value="B"> Tier B</label><label><input type="checkbox" value="C"> Tier C</label><label><input type="checkbox" value="X"> Tier X</label><label><input type="checkbox" value="N"> Tier N</label></span></span><span class="gf-l" id="gfSupWrap">Supplier <button id="gfSupBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Pick one or more suppliers">All ▾</button><span id="gfSupPop" hidden><input type="search" class="gfm-q" id="gfSupQ" placeholder="Search suppliers" autocomplete="off"><span id="gfSupList"></span></span></span><span class="gf-l gfm" data-k="brand">Brand <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="fam">Family <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="size">Size <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="design">Design <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="st" id="gfStWrap" hidden>SKU status <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><input id="gfQ" type="search" placeholder="Search SKU, ASIN, product or family" autocomplete="off"><button id="gfClr" title="Clear Tier, Brand, Search, Stock and this module’s own filters. Keeps the sort, grouping and marketplace.">Clear filters</button><button id="hRefresh" title="Reload all data now. Reads the published files only: no scripts run, no Keepa tokens.">↻ Refresh</button><button id="hReset" title="Put this module’s filters, search, sort and grouping back to their defaults. Keeps the marketplace and all saved checks and marks.">Reset view</button><button id="fs" title="Fullscreen">Full screen</button><button id="scSet" aria-label="Settings: Canada Seller Central links" title="Settings: make CA SKU links open Seller Central Canada">&#9881;</button></div></div>
+    <div class="ng ng-tools"><div class="ng-l">View</div><div class="ng-b"><span id="curMod" title="The module you are on"></span><button id="toggle" aria-expanded="true">Filters</button><span id="hStock" role="group" aria-label="Stock"><span class="stk-l">Stock</span><button data-stk="all" title="Every listing">All</button><button data-stk="in" title="Only listings with FBA stock">In stock</button><button data-stk="oos" title="Only listings with 0 FBA stock">Out of stock</button></span><span class="gf-l" id="gfTierWrap">Tier <button id="gfTierBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Pick one or more tiers">All ▾</button><span id="gfTierPop" hidden><label style="border-bottom:1px solid rgba(255,255,255,.18);padding-bottom:.25rem"><input type="checkbox" id="gfTierAllCb"> <b>All</b></label><label><input type="checkbox" value="A"> Tier A</label><label><input type="checkbox" value="B"> Tier B</label><label><input type="checkbox" value="C"> Tier C</label><label><input type="checkbox" value="X"> Tier X</label><label><input type="checkbox" value="N"> Tier N</label></span></span><span class="gf-l" id="gfSupWrap">Supplier <button id="gfSupBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Pick one or more suppliers">All ▾</button><span id="gfSupPop" hidden><input type="search" class="gfm-q" id="gfSupQ" placeholder="Search suppliers" autocomplete="off"><span id="gfSupList"></span></span></span><span class="gf-l gfm" data-k="brand">Brand <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="fam">Family <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="ptier" title="Parent Tier, from the Parent-Variant SKU Data sheet">Parent tier <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="merge" title="Merge Name, from the Parent-Variant SKU Data sheet">Merge name <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="size">Size <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="design">Design <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><span class="gf-l gfm" data-k="st" id="gfStWrap" hidden>SKU status <button type="button" class="gfm-btn" aria-haspopup="true">All ▾</button><span class="gfm-pop" hidden></span></span><input id="gfQ" type="search" placeholder="Search SKU, ASIN, product or family" autocomplete="off"><button id="gfClr" title="Clear Tier, Brand, Search, Stock and this module’s own filters. Keeps the sort, grouping and marketplace.">Clear filters</button><button id="hRefresh" title="Reload all data now. Reads the published files only: no scripts run, no Keepa tokens.">↻ Refresh</button><button id="hReset" title="Put this module’s filters, search, sort and grouping back to their defaults. Keeps the marketplace and all saved checks and marks.">Reset view</button><button id="fs" title="Fullscreen">Full screen</button><button id="scSet" aria-label="Settings: Canada Seller Central links" title="Settings: make CA SKU links open Seller Central Canada">&#9881;</button></div></div>
   </nav>
 </header>
 <section id="ov" hidden></section>
@@ -10409,16 +10409,16 @@ try { Object.assign(GF, JSON.parse(localStorage.getItem('gf') || '{}')); } catch
 if(!Array.isArray(GF.tier)) GF.tier = GF.tier ? [GF.tier] : [];
 if(!Array.isArray(GF.sup)) GF.sup = [];   // suppliers (Nov 3)
 // Nov 13 (MJ): every View filter is a tick-box list with an All box. Empty = all, ['-'] = none.
-['brand','fam','size','design'].forEach(k=>{ if(!Array.isArray(GF[k])) GF[k] = GF[k] ? [GF[k]] : []; });
+['brand','fam','size','design','ptier','merge'].forEach(k=>{ if(!Array.isArray(GF[k])) GF[k] = GF[k] ? [GF[k]] : []; });
 const gfKeep = ()=>{ try { localStorage.setItem('gf', JSON.stringify(GF)); } catch(e){} };
 function gfInfo(r){
   const p = (typeof PR !== 'undefined' ? PR : []).find(x=> (r.sku && x.sku === r.sku) || (r.usSku && x.sku === r.usSku)) ||
             (typeof PR !== 'undefined' ? PR : []).find(x=> r.asin && x.asin === r.asin) || {};
-  return {tier: r.tier || p.tier || '', brand: r.brand || p.brand || '', sup: r.supplier || p.supplier || '', fam: p.pname || r.pname || r.parent || '', size: varSizeOf(p), design: designOf(p),
+  return {tier: r.tier || p.tier || '', brand: r.brand || p.brand || '', sup: r.supplier || p.supplier || '', fam: p.pname || r.pname || r.parent || '', size: varSizeOf(p), design: designOf(p), ptier: p.ptier || '(none)', merge: p.merge || '(none)',
     text: [r.sku, r.usSku, r.asin, r.name, r.title, r.pname, r.parent, r.family, r.fam, r.psku, p.name, p.pname, p.psku].filter(Boolean).join(' ').toLowerCase()};
 }
 function gfMatch(r){
-  if(!GF.tier.length && !GF.sup.length && !GF.brand.length && !GF.q && !GF.fam.length && !GF.size.length && !GF.design.length) return true;
+  if(!GF.tier.length && !GF.sup.length && !GF.brand.length && !GF.q && !GF.fam.length && !GF.size.length && !GF.design.length && !GF.ptier.length && !GF.merge.length) return true;
   const g = gfInfo(r);
   if(GF.tier.length && GF.tier.indexOf(g.tier) === -1) return false;
   if(GF.sup.length && GF.sup.indexOf(g.sup) === -1) return false;
@@ -10426,13 +10426,15 @@ function gfMatch(r){
   if(GF.fam.length && GF.fam.indexOf(g.fam) === -1) return false;
   if(GF.size.length && GF.size.indexOf(g.size) === -1) return false;
   if(GF.design.length && GF.design.indexOf(g.design) === -1) return false;
+  if(GF.ptier.length && GF.ptier.indexOf(g.ptier) === -1) return false;   // Dec 14 (MJ)
+  if(GF.merge.length && GF.merge.indexOf(g.merge) === -1) return false;
   if(GF.q && g.text.indexOf(GF.q.toLowerCase().trim()) === -1) return false;
   return true;
 }
 function stockKeep(rows, mk){
   if(!STOCK_ON || !Array.isArray(rows)) return rows;
   if(STOCK !== 'all') rows = rows.filter(r=>{ const v = stockOf(r, mk); return v === null ? false : STOCK === 'oos' ? v === 0 : v > 0; });
-  return (GF.tier.length || GF.sup.length || GF.brand.length || GF.q || GF.fam.length || GF.size.length || GF.design.length) ? rows.filter(gfMatch) : rows;
+  return (GF.tier.length || GF.sup.length || GF.brand.length || GF.q || GF.fam.length || GF.size.length || GF.design.length || GF.ptier.length || GF.merge.length) ? rows.filter(gfMatch) : rows;
 }
 (function(){
   const g = window, mkOf = {
@@ -10467,7 +10469,7 @@ function gfPaint(){
   if(q && document.activeElement !== q) q.value = GF.q;
 }
 function clearFilters(){
-  GF.tier = []; GF.sup = []; GF.brand = []; GF.q = ''; GF.fam = []; GF.size = []; GF.design = []; gfKeep(); gfPaint();
+  GF.tier = []; GF.sup = []; GF.brand = []; GF.q = ''; GF.fam = []; GF.size = []; GF.design = []; GF.ptier = []; GF.merge = []; gfKeep(); gfPaint();
   const F = VIEW_F[S.view], D = VIEW_F_DEF[S.view];
   if(F && D) Object.keys(D).forEach(k=>{ if(CLR_KEEP.indexOf(k) === -1) F[k] = JSON.parse(JSON.stringify(D[k])); });
   if(typeof PR_F !== 'undefined'){ PR_F.status = ''; PR_F.ca = ''; PR_F.stPicked = false; }   // Nov 14 (MJ): Clear filters = every SKU status
@@ -10551,6 +10553,8 @@ function gfPassOthers(p, skip){
   if(skip !== 'fam'    && !has(GF.fam, p.pname || '')) return false;
   if(skip !== 'size'   && !has(GF.size, varSizeOf(p))) return false;
   if(skip !== 'design' && !has(GF.design, designOf(p))) return false;
+  if(skip !== 'ptier'  && !has(GF.ptier, p.ptier || '(none)')) return false;
+  if(skip !== 'merge'  && !has(GF.merge, p.merge || '(none)')) return false;
   return true;
 }
 function gfmOpts(k){
@@ -10561,6 +10565,11 @@ function gfmOpts(k){
   if(k === 'size'){ const n = {}; (typeof PR !== 'undefined' ? PR : []).forEach(r=>{ if((r.status === 'Active' || r.caStatus === 'Active') && gfPassOthers(r, 'size')){ const z = varSizeOf(r); if(z) n[z] = (n[z] || 0) + 1; } });
     (GF.size || []).forEach(v=>{ if(v !== '-' && !n[v]) n[v] = 0; });
     return Object.keys(n).sort((a, z)=>{ const A = a.split(' x ').map(Number), Z = z.split(' x ').map(Number); return A[0] - Z[0] || A[1] - Z[1]; }).map(v=> [v, v + ' in (' + n[v] + ')']); }
+  // Dec 14 (MJ): Parent tier and Merge name, from the Parent-Variant SKU Data sheet (via the Master SKU publish)
+  if(k === 'ptier' || k === 'merge'){ const n = {}; (typeof PR !== 'undefined' ? PR : []).forEach(r=>{ if((r.status === 'Active' || r.caStatus === 'Active') && gfPassOthers(r, k)){ const z = r[k] || '(none)'; n[z] = (n[z] || 0) + 1; } });
+    (GF[k] || []).forEach(v=>{ if(v !== '-' && !n[v]) n[v] = 0; });
+    const ord = ['A','B','C','X','N','(none)'], lab = v=> v === '(none)' ? (k === 'ptier' ? 'No parent tier' : 'No merge name') : v;
+    return Object.keys(n).sort((a, z)=> k === 'ptier' ? ord.indexOf(a) - ord.indexOf(z) : (a === '(none)') - (z === '(none)') || a.localeCompare(z)).map(v=> [v, lab(v) + ' (' + n[v] + ')']); }
   if(k === 'brand') return [['Barnyard Designs','Barnyard Designs'], ['Seedboy','Seedboy']];
   if(k === 'st') return Object.keys(ST_LABEL).map(v=> [v, ST_LABEL[v]]);
   const n = {}; (typeof PR !== 'undefined' ? PR : []).forEach(r=>{ if((r.status === 'Active' || r.caStatus === 'Active') && r.pname && gfPassOthers(r, 'fam')) n[r.pname] = (n[r.pname] || 0) + 1; });
@@ -10576,7 +10585,7 @@ function gfmFill(k){
   const w = document.querySelector('.gfm[data-k="' + k + '"]'); if(!w) return;
   const pop = w.querySelector('.gfm-pop'), opts = gfmOpts(k), cur = gfmGet(k), all = !cur.length;
   const q0 = w.dataset.q || '', long = opts.length > 6 && k !== 'size';   // Nov 14 (MJ): long lists get a search box
-  pop.innerHTML = (long ? `<input type="search" class="gfm-q" placeholder="Search ${k === 'fam' ? 'families' : k === 'design' ? 'designs' : 'list'}" autocomplete="off" value="${esc(q0)}">` : '') +
+  pop.innerHTML = (long ? `<input type="search" class="gfm-q" placeholder="Search ${k === 'fam' ? 'families' : k === 'design' ? 'designs' : k === 'merge' ? 'merge names' : 'list'}" autocomplete="off" value="${esc(q0)}">` : '') +
     `<label class="all"><input type="checkbox" data-all="1"${all ? ' checked' : ''}> <b>All</b></label>` +
     opts.map(([v, lab])=> `<label><input type="checkbox" value="${esc(v)}"${all || cur.indexOf(v) !== -1 ? ' checked' : ''}> ${esc(lab)}</label>`).join('');
   pop.querySelector('[data-all]').onchange = e=>{ gfmSet(k, e.target.checked ? [] : ['-']); gfmFill(k); };
@@ -10591,7 +10600,7 @@ function gfmFill(k){
 function gfmPaint(){
   document.querySelectorAll('.gfm').forEach(w=>{ const k = w.dataset.k, cur = gfmGet(k), btn = w.querySelector('.gfm-btn');
     const lab = v=> k === 'st' ? (ST_LABEL[v] || v) : v;
-    btn.textContent = (!cur.length ? 'All' : cur[0] === '-' ? 'None' : cur.length > 2 ? cur.length + ' picked' : cur.map(lab).join(', ') + (k === 'size' ? ' in' : '')) + ' \u25be';
+    btn.textContent = (!cur.length ? 'All' : cur[0] === '-' ? 'None' : cur.length > 2 ? cur.length + ' picked' : cur.map(v=> v === '(none)' ? 'None set' : lab(v)).join(', ') + (k === 'size' ? ' in' : '')) + ' \u25be';
     btn.title = cur.length && cur[0] !== '-' ? cur.map(lab).join(', ') : ''; });
 }
 function gfStPaint(){
@@ -10767,7 +10776,7 @@ function ensureScoreTile(){
   } catch(err){}
   const n = t.querySelector('.n'); if(cnt && n && !/ of /.test(n.textContent)) n.textContent = cnt[0] + ' of ' + cnt[1];
   // Nov 18: with a View filter on, the % still covers every listing (like the side menu), so its note says that instead of the filtered count
-  if(n && typeof GF !== 'undefined' && (GF.tier.length || GF.sup.length || GF.brand.length || GF.q || GF.fam.length || GF.size.length || GF.design.length || (typeof STOCK !== 'undefined' && STOCK !== 'all')))
+  if(n && typeof GF !== 'undefined' && (GF.tier.length || GF.sup.length || GF.brand.length || GF.q || GF.fam.length || GF.size.length || GF.design.length || GF.ptier.length || GF.merge.length || (typeof STOCK !== 'undefined' && STOCK !== 'all')))
     n.textContent = 'All listings, filters not applied';
 }
 function ensureClearBtn(){
@@ -10837,7 +10846,7 @@ function stockPaint(){ [...document.querySelectorAll('#hStock button')].forEach(
   stockPaint(); render();
 });
 stockPaint();
-{ const r0 = hReset.onclick; hReset.onclick = ()=>{ STOCK = 'all'; try { localStorage.setItem('stock_view', 'all'); } catch(e){} GF.tier = []; GF.sup = []; GF.brand = []; GF.fam = []; GF.size = []; GF.design = []; GF.q = ''; gfKeep(); gfPaint(); stockPaint(); r0(); }; }
+{ const r0 = hReset.onclick; hReset.onclick = ()=>{ STOCK = 'all'; try { localStorage.setItem('stock_view', 'all'); } catch(e){} GF.tier = []; GF.sup = []; GF.brand = []; GF.fam = []; GF.size = []; GF.design = []; GF.ptier = []; GF.merge = []; GF.q = ''; gfKeep(); gfPaint(); stockPaint(); r0(); }; }
 
 /* The Filters panel belongs to the first version of the dashboard: its filters
    only drive the old checklist table, which no page shows any more (every page,
@@ -11050,8 +11059,11 @@ function dsStamp(){
    last page read showed, so a strike-through lost or gained since then still stands out. */
 function stKeepaMerge(){
   if(typeof RV === 'undefined' || !RV || !DS_RAW) return;
-  const rows = ((DS_RAW.buybox || {}).rows || []).filter(r=> r.strike && r.strike.k);
-  if(!rows.length) return;   // Keepa did not send the field (yet): keep the page read
+  // Dec 12 (first real read): Keepa leaves the field out when a listing has no strike-through
+  // (81 of 127 had it; the page read agreed on 41 of 45), so a row without it counts as "None".
+  const all = ((DS_RAW.buybox || {}).rows || []).filter(r=> r.strike);
+  if(!all.some(r=> r.strike.k)) return;   // the read has no strike-through data at all: keep the page read
+  const rows = all;
   const kd = rows.reduce((m, r)=> r.d > m ? r.d : m, '');
   const cw = RV._cowork || RV.strike || []; RV._cowork = cw;
   const cwd = cw.reduce((m, r)=>{ const d = String(r.d || '').slice(0, 10); return d > m ? d : m; }, '');
@@ -11062,8 +11074,9 @@ function stKeepaMerge(){
   const ca = (RV.strike || []).filter(r=> (r.mk || 'US') !== 'US');
   RV.strike = rows.filter(r=> r.d === kd).map(r=>{
     const s = r.strike, c = byA[r.asin] || {}, p = prod[r.asin] || {};
-    const shown = s.b !== null && s.b !== undefined;
-    const lab = s.t === 'LISTPRICE' ? 'List Price ' : s.t === 'WASPRICE' ? 'Typical price ' : 'Strike-through ';
+    const shown = !!s.k && s.b !== null && s.b !== undefined;
+    const t = String(s.t || '').replace(/_/g, '');   // Keepa sends LIST_PRICE or WAS_PRICE
+    const lab = t === 'LISTPRICE' ? 'List Price ' : t === 'WASPRICE' ? 'Typical price ' : 'Strike-through ';
     return {mk: 'US', asin: r.asin, sku: r.sku || c.sku || p.sku || '', tier: r.tier || c.tier || p.tier || '',
       brand: c.brand || p.brand || '', name: c.name || p.name || '', family: c.family || p.pname || '',
       shown, page: shown ? lab + money(s.b) : 'None', price: r.bb !== null && r.bb !== undefined ? 'Our price ' + money(r.bb) : '',
