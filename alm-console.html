@@ -11259,6 +11259,33 @@ const MC_INFO = {
   'Seedboy page': {what: '1. Title starts with the word Seedboy (brand-in-title check, case 23459239151). 2. Delivery date under the price (live-plant check): weeks of waiting or "ships in 1 to 2 months" while in stock is the warning sign', res: 'OK, Wrong (Seedboy missing from the title), Long wait (delivery) or Unavailable'},
   'Star breakdown': {what: 'The family’s star breakdown on the review page (screenshot it for Claude’s rating watch)', res: 'OK, and the shown stars and count'}
 };
+/* Dec 15 (MJ): "Send my log now" asks the CPC Keepa Fetcher web app to publish manual.json right away,
+   then re-reads it every 20 seconds (up to 6 minutes) until the new version shows. */
+const MC_PUSH = {busy: false, msg: ''};
+function mcPushSay(t){ MC_PUSH.msg = t; const m = document.getElementById('mcPushMsg'); if(m) m.textContent = t; }
+async function mcPushNow(){
+  const wa = DS_RAW && DS_RAW.review && DS_RAW.review.webapp;
+  if(!wa){ mcPushSay('Can’t reach the script. Wait for the half-hourly update.'); return; }
+  if(MC_PUSH.busy) return;
+  MC_PUSH.busy = true; const b = document.getElementById('mcPush'); if(b) b.disabled = true;
+  const before = (DS_RAW.manual && DS_RAW.manual.updated) || '', nBefore = mcLog().length;
+  mcPushSay('Sending your log…');
+  try { await fetch(wa + '?action=manualpush&t=' + Date.now(), {mode: 'no-cors'}); } catch(e){}
+  mcPushSay('Sent. Waiting for the console to pick it up (1 to 5 minutes)…');
+  for(let i = 0; i < 18; i++){
+    await new Promise(r=> setTimeout(r, 20000));
+    try {
+      const j = await grab(DS_BASE + 'manual.json', 'json', true);
+      if(j && (j.updated !== before || (j.rows || []).length !== nBefore)){
+        DS_RAW.manual = j; MC_PUSH.busy = false;
+        mcPushSay('✓ Updated ' + new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ': ' + (j.rows || []).length + ' checks in your log');
+        try { navPercents(); } catch(e){} try { dsStamp(); } catch(e){} if(S.view === 'mc') renderMc(); return;
+      }
+    } catch(e){}
+  }
+  MC_PUSH.busy = false; mcPushSay('Nothing new came through. If you just added rows, check they are in the Manual Checks tab, then try again.');
+  if(S.view === 'mc') renderMc();
+}
 function mcLog(){ return ((DS_RAW && DS_RAW.manual && DS_RAW.manual.rows) || []); }
 function mcList(){
   const P = typeof PR !== 'undefined' ? PR : [], out = [], seen = {};
@@ -11294,7 +11321,10 @@ function mcUrl(x){
 function renderMc(){
   const v = document.getElementById('cptView'); if(!v) return;
   if(!DS_RAW){ v.innerHTML = '<section class="cpt-top"><div class="cpt-head"><h2>Manual checks</h2></div></section><p class="mut" style="padding:1rem">Loading…</p>'; return; }
-  const all = mcList(), log = mcLog(), sheet = (DS_RAW.manual && DS_RAW.manual.sheet) || '';
+  const all = mcList(), log = mcLog();
+  // Dec 15 (MJ): put the tab id in the query too, so Google keeps it when it switches to her work account (a #gid alone can be dropped)
+  let sheet = (DS_RAW.manual && DS_RAW.manual.sheet) || '';
+  { const g = (sheet.match(/[#&?]gid=(\d+)/) || [])[1]; if(g) sheet = sheet.replace(/[?#].*$/, '') + '?gid=' + g + '#gid=' + g; }
   let list = all.filter(x=> MC_F.check === 'all' || x.check === MC_F.check);
   list = list.filter(x=> x.check === 'Star breakdown' || (typeof gfMatch !== 'function') || gfMatch({sku: x.item, asin: x.asin}));
   const shown = MC_F.show === 'due' ? list.filter(x=> !x.done) : list;
@@ -11314,9 +11344,9 @@ function renderMc(){
     '<div class="cpt-tools" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.6rem 0">' +
       seg('check', [['all', 'All checks'], ['Page check', 'Page check'], ['Seedboy page', 'Seedboy page'], ['Star breakdown', 'Star breakdown']]) +
       seg('show', [['due', 'Due only'], ['all', 'All']]) +
-      (sheet ? `<a class="work" href="${esc(sheet)}" target="_blank" rel="noopener" style="margin-left:auto">Open the log (Manual Checks tab) ↗</a>` : '<span class="mut" style="margin-left:auto">Run setupManualChecks() once to make the log tab</span>') +
+      (sheet ? `<span style="margin-left:auto;display:flex;gap:.5rem;align-items:center"><span id="mcPushMsg" class="mut" style="font-size:.78rem">${MC_PUSH.msg || ''}</span><button class="work" id="mcPush" ${MC_PUSH.busy ? 'disabled' : ''} title="Sends your Manual Checks tab to the console now, instead of waiting for the half-hourly update">↻ Send my log now</button><a class="work" href="${esc(sheet)}" target="_blank" rel="noopener">Open the log (Manual Checks tab) ↗</a></span>` : '<span class="mut" style="margin-left:auto">Run setupManualChecks() once to make the log tab</span>') +
     '</div></section>' +
-    '<div class="mc-how"><b>For each row:</b> <span>① Click <b>Open</b> and look at the Amazon page</span> <span>② Click <b>Copy row</b></span> <span>③ Click <b>Open the log</b> and paste in the first empty row</span> <span>④ Pick the Result and type what you saw</span> <span class="mut">Done rows count for ' + MC_DAYS + ' days. The console updates within about 30 minutes.</span></div>' +
+    '<div class="mc-how"><b>For each row:</b> <span>① Click <b>Open</b> and look at the Amazon page</span> <span>② Click <b>Copy row</b></span> <span>③ Click <b>Open the log</b> and paste in the first empty row</span> <span>④ Pick the Result and type what you saw</span> <span class="mut">Done rows count for ' + MC_DAYS + ' days. The console updates by itself about every 30 minutes, or click <b>Send my log now</b>.</span></div>' +
     (shown.length ? '<table class="cpt-table lc-table mc-t"><thead><tr><th class="c">Do this</th><th>Item</th><th class="c">Market</th><th>What to look at</th><th>Why</th><th>Last checked</th><th>Check</th></tr></thead><tbody>' +
       shown.map((x, i)=> `<tr class="${x.done ? 'mc-done' : ''}"><td class="mc-do">${mcUrl(x) ? `<a class="work" href="${esc(mcUrl(x))}" target="_blank" rel="noopener">① Open ↗</a>` : ''}<button class="work" data-mccopy="${i}">② Copy row</button></td><td><b>${esc(x.item)}</b>${x.name ? '<div class="mut" style="font-size:.75rem">' + esc(String(x.name).slice(0, 60)) + '</div>' : ''}</td><td class="c">${x.mk}</td>` +
         `<td style="font-size:.78rem;white-space:normal;min-width:20rem;max-width:30rem">${esc(MC_INFO[x.check].what)}<div class="mut">Result: ${esc(MC_INFO[x.check].res)}</div></td><td style="font-size:.78rem;white-space:normal;min-width:10rem;max-width:16rem">${esc(x.why)}</td><td style="font-size:.8rem">${res(x.last)}</td><td style="font-size:.78rem">${esc(x.check)}</td></tr>`).join('') + '</tbody></table>'
@@ -11324,6 +11354,7 @@ function renderMc(){
     (log.length ? '<h3 id="mcLogH" style="margin:1.2rem 0 .4rem;font-size:1rem">Recent log</h3><table class="cpt-table lc-table mc-t"><thead><tr><th>Date</th><th>Check</th><th>Item</th><th class="c">Market</th><th>Result</th><th>What I saw</th><th>Note</th></tr></thead><tbody>' +
       log.slice().sort((a, b)=> a.d < b.d ? 1 : -1).slice(0, 40).map(r=> `<tr><td>${esc(r.d)}</td><td>${esc(r.check)}</td><td>${esc(r.item)}</td><td class="c">${esc(r.mk || 'US')}</td><td class="${/wrong|long wait|unavailable/i.test(r.res || '') ? 'mc-bad' : 'mc-ok'}">${esc(r.res)}</td><td style="font-size:.78rem">${esc(r.saw)}</td><td style="font-size:.78rem">${esc(r.note)}</td></tr>`).join('') + '</tbody></table>' : '');
   v.querySelectorAll('[data-mccheck]').forEach(b=> b.onclick = ()=>{ MC_F.check = b.dataset.mccheck; try { localStorage.setItem('mc_f', JSON.stringify(MC_F)); } catch(e){} renderMc(); });
+  { const pb = document.getElementById('mcPush'); if(pb) pb.onclick = mcPushNow; }
   v.querySelectorAll('[data-mcprob]').forEach(b=> b.onclick = ()=>{ const h = document.getElementById('mcLogH'); if(h) h.scrollIntoView({behavior: 'smooth'}); });
   v.querySelectorAll('[data-mcshow]').forEach(b=> b.onclick = ()=>{ MC_F.show = b.dataset.mcshow; try { localStorage.setItem('mc_f', JSON.stringify(MC_F)); } catch(e){} renderMc(); });
   v.querySelectorAll('[data-mccopy]').forEach(b=> b.onclick = ()=>{
