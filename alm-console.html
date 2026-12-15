@@ -11256,7 +11256,7 @@ try { Object.assign(MC_F, JSON.parse(localStorage.getItem('mc_f') || '{}')); } c
 const MC_DAYS = 7;
 const MC_INFO = {
   'Page check': {what: 'Title, main image (matches the title, e.g. 1-pack shows 1 mat), breadcrumb (the category path at the top left), Item Highlights and bullets, variation options (all there, not split), and Product information (the details table further down: size, weight, material, item details)', res: 'OK or Wrong, and what is wrong'},
-  'Seedboy page': {what: '1. Title starts with the word Seedboy (brand-in-title check, case 23459239151). 2. Delivery date under the price (live-plant check): weeks of waiting or "ships in 1 to 2 months" while in stock is the warning sign', res: 'OK, Wrong (Seedboy missing from the title), Long wait (delivery) or Unavailable'},
+  'Seedboy page': {what: '1. Title starts with the word Seedboy (brand-in-title check, case 23459239151). 2. Live-plant signs: the page opens a different product or listing; the delivery under the price says weeks, months or "usually ships within 1 to 2 months" while in stock; "Currently unavailable", or "See All Buying Options" with no price; or this size or option is missing from the variation choices', res: 'OK, Wrong (Seedboy missing from title, or option missing), Long wait, Unavailable, or Opens another listing'},
   'Star breakdown': {what: 'The family’s star breakdown on the review page (screenshot it for Claude’s rating watch)', res: 'OK, and the shown stars and count'}
 };
 /* Dec 15 (MJ): "Send my log now" asks the CPC Keepa Fetcher web app to publish manual.json right away,
@@ -11330,10 +11330,10 @@ function renderMc(){
   const shown = MC_F.show === 'due' ? list.filter(x=> !x.done) : list;
   const due = all.filter(x=> !x.done).length;
   const cut30 = new Date(dsNowEt() - 30 * 86400e3).toISOString().slice(0, 10);
-  const wrong = log.filter(r=> r.d >= cut30 && /wrong|long wait|unavailable/i.test(r.res || ''));
+  const wrong = log.filter(r=> r.d >= cut30 && /wrong|long wait|unavailable|opens another/i.test(r.res || ''));
   const cnt = c=> { const a = all.filter(x=> x.check === c); return a.filter(x=> x.done).length + ' of ' + a.length; };
   const seg = (k, opts)=> '<span class="seg">' + opts.map(([val, lab])=> `<button data-mc${k}="${val}" aria-pressed="${MC_F[k] === val}">${lab}</button>`).join('') + '</span>';
-  const res = r=> !r ? '<span class="mut">Never</span>' : `${esc((dsWhen(r.d) || {}).txt || r.d)} · <b class="${/wrong|long wait|unavailable/i.test(r.res || '') ? 'mc-bad' : 'mc-ok'}">${esc(r.res || 'logged')}</b>${r.saw ? '<div class="mut" style="font-size:.75rem">' + esc(r.saw) + '</div>' : ''}`;
+  const res = r=> !r ? '<span class="mut">Never</span>' : `${esc((dsWhen(r.d) || {}).txt || r.d)} · <b class="${/wrong|long wait|unavailable|opens another/i.test(r.res || '') ? 'mc-bad' : 'mc-ok'}">${esc(r.res || 'logged')}</b>${r.saw ? '<div class="mut" style="font-size:.75rem">' + esc(r.saw) + '</div>' : ''}`;
   v.innerHTML =
     '<section class="cpt-top"><div class="cpt-head"><h2>Manual checks</h2><span class="sub">Amazon page checks done by hand while Cowork can’t open Amazon</span></div>' +
     '<div class="cpt-tiles">' +
@@ -11352,7 +11352,7 @@ function renderMc(){
         `<td style="font-size:.78rem;white-space:normal;min-width:20rem;max-width:30rem">${esc(MC_INFO[x.check].what)}<div class="mut">Result: ${esc(MC_INFO[x.check].res)}</div></td><td style="font-size:.78rem;white-space:normal;min-width:10rem;max-width:16rem">${esc(x.why)}</td><td style="font-size:.8rem">${res(x.last)}</td><td style="font-size:.78rem">${esc(x.check)}</td></tr>`).join('') + '</tbody></table>'
       : `<p class="mut" style="padding:1rem 0">${MC_F.show === 'due' ? '✓ Nothing due with these filters. Switch to All to see what was checked.' : 'Nothing to show with these filters.'}</p>`) +
     (log.length ? '<h3 id="mcLogH" style="margin:1.2rem 0 .4rem;font-size:1rem">Recent log</h3><table class="cpt-table lc-table mc-t"><thead><tr><th>Date</th><th>Check</th><th>Item</th><th class="c">Market</th><th>Result</th><th>What I saw</th><th>Note</th></tr></thead><tbody>' +
-      log.slice().sort((a, b)=> a.d < b.d ? 1 : -1).slice(0, 40).map(r=> `<tr><td>${esc(r.d)}</td><td>${esc(r.check)}</td><td>${esc(r.item)}</td><td class="c">${esc(r.mk || 'US')}</td><td class="${/wrong|long wait|unavailable/i.test(r.res || '') ? 'mc-bad' : 'mc-ok'}">${esc(r.res)}</td><td style="font-size:.78rem">${esc(r.saw)}</td><td style="font-size:.78rem">${esc(r.note)}</td></tr>`).join('') + '</tbody></table>' : '');
+      log.slice().sort((a, b)=> a.d < b.d ? 1 : -1).slice(0, 40).map(r=> `<tr><td>${esc(r.d)}</td><td>${esc(r.check)}</td><td>${esc(r.item)}</td><td class="c">${esc(r.mk || 'US')}</td><td class="${/wrong|long wait|unavailable|opens another/i.test(r.res || '') ? 'mc-bad' : 'mc-ok'}">${esc(r.res)}</td><td style="font-size:.78rem">${esc(r.saw)}</td><td style="font-size:.78rem">${esc(r.note)}</td></tr>`).join('') + '</tbody></table>' : '');
   v.querySelectorAll('[data-mccheck]').forEach(b=> b.onclick = ()=>{ MC_F.check = b.dataset.mccheck; try { localStorage.setItem('mc_f', JSON.stringify(MC_F)); } catch(e){} renderMc(); });
   { const pb = document.getElementById('mcPush'); if(pb) pb.onclick = mcPushNow; }
   v.querySelectorAll('[data-mcprob]').forEach(b=> b.onclick = ()=>{ const h = document.getElementById('mcLogH'); if(h) h.scrollIntoView({behavior: 'smooth'}); });
