@@ -10980,7 +10980,7 @@ function dsStatus(id, mk){
         const L = mcList().filter(x=> x.check === 'Page check' && x.mk === mk);
         exp = L.length; read = L.filter(x=> x.done).length; hours = 8 * 24;
         when = (R.manual.rows || []).filter(r=> r.check === 'Page check' && (r.mk || 'US') === mk).reduce((m, r)=> r.d > m ? r.d : m, '');
-        src = 'Your manual Page checks'; note = 'The % is the listings you checked in the last 7 days that were OK (out of stock not counted)'; break; }
+        src = 'Your manual Page checks'; note = 'The % is the Page checks you logged in the last 7 days, out of the ones due (out of stock not counted). Problems you found are in Manual checks.'; break; }
       const j = R.review; if(!j) return dsNone();
       const cov = (j.pageCoverage || []).find(c=> /weekly/i.test(c.check || '')) || {};
       when = cov.date || j.round || ''; read = cov.read === undefined ? null : cov.read; exp = cov.expected || null; hours = 8 * 24;
@@ -11379,13 +11379,14 @@ function renderMc(){
    "Listings reviewed") comes from MJ's manual Page checks: the latest check of each listing in the last 7 days,
    out of stock not counted. Good = Result OK. Falls back to the old Cowork score when there are no manual rows. */
 function mcRvScore(mk){
-  if(!DS_RAW || !DS_RAW.manual) return null;
-  const rows = mcList().filter(x=> x.check === 'Page check' && x.mk === mk && x.done && x.last);
-  const inS = rows.filter(x=>{ try { return !isOos({sku: x.item, asin: x.asin}, mk); } catch(e){ return true; } });
+  // Dec 15 (MJ): "Listings reviewed" = Page checks you logged in the last 7 days, out of the Page checks due (in stock).
+  // A listing you checked counts as reviewed even when you found a problem (same as marking it Reviewed before).
+  if(!DS_RAW || !DS_RAW.manual || !(DS_RAW.manual.rows || []).some(r=> r.check === 'Page check' && (r.mk || 'US') === mk)) return null;
+  const due = mcList().filter(x=> x.check === 'Page check' && x.mk === mk);
+  const inS = due.filter(x=>{ try { return !isOos({sku: x.item, asin: x.asin}, mk); } catch(e){ return true; } });
   if(!inS.length) return null;
-  const good = inS.filter(x=> /^ok$/i.test(String(x.last.res || '').trim())).length;
-  const due = mcList().filter(x=> x.check === 'Page check' && x.mk === mk).length;
-  return {pct: pct1(good, inS.length), read: inS.length, good, marked: 0, oos: rows.length - inS.length, manual: true, due, logged: rows.length};
+  const good = inS.filter(x=> x.done).length;
+  return {pct: pct1(good, inS.length), read: inS.length, good, marked: 0, oos: due.length - inS.length, manual: true};
 }
 (function(){
   const old = typeof rvScore === 'function' ? rvScore : null;
