@@ -11391,6 +11391,35 @@ function mcRvScore(mk){
   const old = typeof rvScore === 'function' ? rvScore : null;
   rvScore = function(mk){ const m = mcRvScore(mk); if(m) return m; return old ? old.apply(this, arguments) : null; };
 })();
+/* Dec 15 (MJ): Catalog history. Today's saved "Listings reviewed" must use the manual Page checks, so the daily
+   snapshot waits for the data-status files (manual.json) and its reason lists what MJ found. The first load of
+   this version sends a fresh snapshot right away (the sheet keeps the last one of each day). */
+(function(){
+  const oldR = typeof catReasons === 'function' ? catReasons : null;
+  catReasons = function(){
+    const out = oldR ? oldR.apply(this, arguments) : {};
+    try {
+      const parts = ['US', 'CA'].map(mk=>{
+        if(!mcRvScore(mk)) return null;
+        const bad = mcList().filter(x=> x.check === 'Page check' && x.mk === mk && x.done && x.last && !/^ok$/i.test(String(x.last.res || '').trim()))
+          .filter(x=>{ try { return !isOos({sku: x.item, asin: x.asin}, mk); } catch(e){ return true; } });
+        return bad.length ? mk + ': ' + bad.slice(0, 4).map(x=> x.item + ' (' + (x.last.saw ? String(x.last.saw).slice(0, 50) : x.last.res) + ')').join(', ') + (bad.length > 4 ? ' and ' + (bad.length - 4) + ' more' : '') : '';
+      }).filter(p=> p !== null);
+      if(parts.length) out.rev = 'Manual Page checks' + (parts.filter(Boolean).length ? ': ' + parts.filter(Boolean).join(' · ') : ', all OK');
+    } catch(e){}
+    return out;
+  };
+  const oldS = typeof catSnapshot === 'function' ? catSnapshot : null;
+  catSnapshot = function(){
+    let n = 0;
+    const t = setInterval(()=>{
+      n++; if(!DS_RAW){ if(n > 60) clearInterval(t); return; }
+      clearInterval(t);
+      try { if(localStorage.getItem('catsnap_v') !== 'manual-dec15'){ localStorage.removeItem('catsnap_t'); localStorage.setItem('catsnap_v', 'manual-dec15'); } } catch(e){}
+      if(oldS) oldS();
+    }, 1000);
+  };
+})();
 
 load().then(()=> dsLoad(false), ()=> dsLoad(false));
 
