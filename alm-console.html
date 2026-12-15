@@ -8025,7 +8025,7 @@ function navPercents(){
   // Dec 11 (MJ): Measurements and Family Ratings have no %, but still show the data dot
   [['msBtn', 'Measurements'], ['frBtn', 'Family Ratings'], ['mcBtn', 'Manual checks']].forEach(([id, name])=>{
     const b = document.getElementById(id); if(!b || typeof dsDot !== 'function') return;
-    let extra = ''; if(id === 'mcBtn'){ try { const s = dsStatus('mcBtn', 'US'); if(s && s.exp) extra = `<span class="badge pc ${s.read < s.exp ? 'pc-a' : 'pc-g'}" title="Manual checks due this week">${s.exp - s.read} due</span>`; } catch(e){} }
+    let extra = ''; if(id === 'mcBtn'){ try { const s = dsStatus('mcBtn', 'US'); if(s && s.exp) extra = `<span class="badge pc ${s.read < s.exp ? 'pc-a' : 'pc-g'}" title="${s.read} of ${s.exp} manual checks done this week, ${s.exp - s.read} due">${Math.floor(s.read / s.exp * 100)}%</span>`; } catch(e){} }
     const html = dsDot(id) + name + extra; if(b.innerHTML !== html) b.innerHTML = html; });
   // Master SKU keeps a gray count of Plytix checks
   const pb = document.getElementById('prBtn');
@@ -11250,12 +11250,13 @@ function dsTokensHtml(){
    A check counts as done when the tab has a row for the same check, market and SKU (or family)
    in the last 7 days. */
 const MC_F = {check: 'all', show: 'due'};
+try { const sv = JSON.parse(localStorage.getItem('mc_f') || 'null'); if(sv && sv.check === 'Delivery time') localStorage.setItem('mc_f', JSON.stringify(Object.assign(sv, {check: 'Seedboy page'}))); } catch(e){}
 (function(){ const st = document.createElement('style'); st.textContent = '.mc-tile:hover{outline:1px solid #6b8bd6}.mc-tile.mc-on{outline:2px solid #6b8bd6}.mc-t td.mc-do{width:9rem;min-width:9rem;max-width:9rem}.mc-do .work{display:block;width:100%;margin:.15rem 0;text-align:center;box-sizing:border-box}.mc-t th:first-child{width:9rem}.mc-how{display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:.85rem;margin:.3rem 0 .7rem;padding:.6rem .8rem;border:1px solid rgba(127,127,127,.35);border-radius:8px}'; document.head.appendChild(st); })();
 try { Object.assign(MC_F, JSON.parse(localStorage.getItem('mc_f') || '{}')); } catch(e){}
 const MC_DAYS = 7;
 const MC_INFO = {
-  'Page check': {what: 'Breadcrumb, Item Highlights and Product information on the product page', res: 'OK or Wrong, and what is wrong'},
-  'Delivery time': {what: 'The delivery promise under the price (live-plant watch). A wait of weeks while in stock is the warning sign', res: 'OK, Long wait or Unavailable'},
+  'Page check': {what: 'Title, main image (matches the title, e.g. 1-pack shows 1 mat), breadcrumb (the category path at the top left), Item Highlights and bullets, variation options (all there, not split), and Product information (the details table further down: size, weight, material, item details)', res: 'OK or Wrong, and what is wrong'},
+  'Seedboy page': {what: '1. Title starts with the word Seedboy (brand-in-title check, case 23459239151). 2. Delivery date under the price (live-plant check): weeks of waiting or "ships in 1 to 2 months" while in stock is the warning sign', res: 'OK, Wrong (Seedboy missing from the title), Long wait (delivery) or Unavailable'},
   'Star breakdown': {what: 'The family’s star breakdown on the review page (screenshot it for Claude’s rating watch)', res: 'OK, and the shown stars and count'}
 };
 function mcLog(){ return ((DS_RAW && DS_RAW.manual && DS_RAW.manual.rows) || []); }
@@ -11271,14 +11272,16 @@ function mcList(){
     const k = r.kase; if(!k || !k.id || !r.sku || (k.kind === 'replied' && r.ok)) return;
     const p = P.find(x=> x.sku === r.sku) || {};
     add('Page check', r.mk || 'US', r.sku, r.asin || p.asin, p.name || r.name || '', 'Open case ' + String(k.id).replace(/[^0-9]/g, '')); }));
-  // Delivery time: active Seedboy US listings in Tier A or B (live-plant watch; the ones that sell most)
-  P.filter(r=> act(r) && r.brand === 'Seedboy' && (r.tier === 'A' || r.tier === 'B')).forEach(r=> add('Delivery time', 'US', r.sku, r.asin, r.name, 'Seedboy Tier ' + r.tier));
+  // Dec 15 (MJ): Seedboy page = brand-in-title check + live-plant delivery check, every active Seedboy US listing (was "Delivery time", Tier A/B only)
+  const btRows = (DS_RAW && DS_RAW.review && DS_RAW.review.brandTitle && DS_RAW.review.brandTitle.rows) || [];
+  P.filter(r=> act(r) && r.brand === 'Seedboy').forEach(r=>{ const bt = btRows.find(b=> b.mk === 'US' && b.asin === r.asin);
+    add('Seedboy page', 'US', r.sku, r.asin, r.name, 'Seedboy, Tier ' + (r.tier || 'N') + (bt && !bt.ok ? ', Seedboy missing from title when Cowork last read it (' + String(bt.d || '').slice(0, 10) + ')' : '')); });
   // Star breakdown: every family in Family Ratings
   (((DS_RAW && DS_RAW.familystars && DS_RAW.familystars.fams) || [])).forEach(f=> add('Star breakdown', 'US', f.name, f.pasin, (f.shown ? f.shown + ' stars, ' + f.n + ' ratings on ' + f.d : ''), 'Family'));
   const log = mcLog(), today = new Date(dsNowEt()).toISOString().slice(0, 10);
   const cut = new Date(dsNowEt() - (MC_DAYS - 1) * 86400e3).toISOString().slice(0, 10);
   out.forEach(x=>{
-    const mine = log.filter(r=> r.check === x.check && (r.mk || 'US') === x.mk && String(r.item).toLowerCase() === x.item.toLowerCase()).sort((a, b)=> a.d < b.d ? 1 : -1);
+    const mine = log.filter(r=> (r.check === 'Delivery time' ? 'Seedboy page' : r.check) === x.check && (r.mk || 'US') === x.mk && String(r.item).toLowerCase() === x.item.toLowerCase()).sort((a, b)=> a.d < b.d ? 1 : -1);
     x.last = mine[0] || null; x.done = !!(x.last && x.last.d >= cut); x.today = today;
   });
   return out;
@@ -11309,14 +11312,14 @@ function renderMc(){
       `<div class="cpt-tile mc-tile" data-mcprob="1" style="cursor:pointer" title="Jump to your log"><div class="k">Problems found</div><div class="v ${wrong.length ? 'bad' : ''}">${wrong.length}</div><div class="n">last 30 days</div></div>` +
     '</div>' +
     '<div class="cpt-tools" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.6rem 0">' +
-      seg('check', [['all', 'All checks'], ['Page check', 'Page check'], ['Delivery time', 'Delivery time'], ['Star breakdown', 'Star breakdown']]) +
+      seg('check', [['all', 'All checks'], ['Page check', 'Page check'], ['Seedboy page', 'Seedboy page'], ['Star breakdown', 'Star breakdown']]) +
       seg('show', [['due', 'Due only'], ['all', 'All']]) +
       (sheet ? `<a class="work" href="${esc(sheet)}" target="_blank" rel="noopener" style="margin-left:auto">Open the log (Manual Checks tab) ↗</a>` : '<span class="mut" style="margin-left:auto">Run setupManualChecks() once to make the log tab</span>') +
     '</div></section>' +
     '<div class="mc-how"><b>For each row:</b> <span>① Click <b>Open</b> and look at the Amazon page</span> <span>② Click <b>Copy row</b></span> <span>③ Click <b>Open the log</b> and paste in the first empty row</span> <span>④ Pick the Result and type what you saw</span> <span class="mut">Done rows count for ' + MC_DAYS + ' days. The console updates within about 30 minutes.</span></div>' +
     (shown.length ? '<table class="cpt-table lc-table mc-t"><thead><tr><th class="c">Do this</th><th>Item</th><th class="c">Market</th><th>What to look at</th><th>Why</th><th>Last checked</th><th>Check</th></tr></thead><tbody>' +
       shown.map((x, i)=> `<tr class="${x.done ? 'mc-done' : ''}"><td class="mc-do">${mcUrl(x) ? `<a class="work" href="${esc(mcUrl(x))}" target="_blank" rel="noopener">① Open ↗</a>` : ''}<button class="work" data-mccopy="${i}">② Copy row</button></td><td><b>${esc(x.item)}</b>${x.name ? '<div class="mut" style="font-size:.75rem">' + esc(String(x.name).slice(0, 60)) + '</div>' : ''}</td><td class="c">${x.mk}</td>` +
-        `<td style="font-size:.78rem">${esc(MC_INFO[x.check].what)}<div class="mut">Result: ${esc(MC_INFO[x.check].res)}</div></td><td style="font-size:.78rem">${esc(x.why)}</td><td style="font-size:.8rem">${res(x.last)}</td><td style="font-size:.78rem">${esc(x.check)}</td></tr>`).join('') + '</tbody></table>'
+        `<td style="font-size:.78rem;white-space:normal;min-width:20rem;max-width:30rem">${esc(MC_INFO[x.check].what)}<div class="mut">Result: ${esc(MC_INFO[x.check].res)}</div></td><td style="font-size:.78rem;white-space:normal;min-width:10rem;max-width:16rem">${esc(x.why)}</td><td style="font-size:.8rem">${res(x.last)}</td><td style="font-size:.78rem">${esc(x.check)}</td></tr>`).join('') + '</tbody></table>'
       : `<p class="mut" style="padding:1rem 0">${MC_F.show === 'due' ? '✓ Nothing due with these filters. Switch to All to see what was checked.' : 'Nothing to show with these filters.'}</p>`) +
     (log.length ? '<h3 id="mcLogH" style="margin:1.2rem 0 .4rem;font-size:1rem">Recent log</h3><table class="cpt-table lc-table mc-t"><thead><tr><th>Date</th><th>Check</th><th>Item</th><th class="c">Market</th><th>Result</th><th>What I saw</th><th>Note</th></tr></thead><tbody>' +
       log.slice().sort((a, b)=> a.d < b.d ? 1 : -1).slice(0, 40).map(r=> `<tr><td>${esc(r.d)}</td><td>${esc(r.check)}</td><td>${esc(r.item)}</td><td class="c">${esc(r.mk || 'US')}</td><td class="${/wrong|long wait|unavailable/i.test(r.res || '') ? 'mc-bad' : 'mc-ok'}">${esc(r.res)}</td><td style="font-size:.78rem">${esc(r.saw)}</td><td style="font-size:.78rem">${esc(r.note)}</td></tr>`).join('') + '</tbody></table>' : '');
