@@ -11250,6 +11250,7 @@ function dsTokensHtml(){
    A check counts as done when the tab has a row for the same check, market and SKU (or family)
    in the last 7 days. */
 const MC_F = {check: 'all', show: 'due'};
+(function(){ const st = document.createElement('style'); st.textContent = '.mc-tile:hover{outline:1px solid #6b8bd6}.mc-tile.mc-on{outline:2px solid #6b8bd6}.mc-t td.mc-do{width:9rem;min-width:9rem;max-width:9rem}.mc-do .work{display:block;width:100%;margin:.15rem 0;text-align:center;box-sizing:border-box}.mc-t th:first-child{width:9rem}.mc-how{display:flex;flex-wrap:wrap;gap:.35rem 1rem;font-size:.85rem;margin:.3rem 0 .7rem;padding:.6rem .8rem;border:1px solid rgba(127,127,127,.35);border-radius:8px}'; document.head.appendChild(st); })();
 try { Object.assign(MC_F, JSON.parse(localStorage.getItem('mc_f') || '{}')); } catch(e){}
 const MC_DAYS = 7;
 const MC_INFO = {
@@ -11303,29 +11304,29 @@ function renderMc(){
   v.innerHTML =
     '<section class="cpt-top"><div class="cpt-head"><h2>Manual checks</h2><span class="sub">Amazon page checks done by hand while Cowork can’t open Amazon</span></div>' +
     '<div class="cpt-tiles">' +
-      `<div class="cpt-tile"><div class="k">Due this week</div><div class="v ${due ? 'warn' : 'good'}">${due}</div><div class="n">of ${all.length} checks</div></div>` +
-      Object.keys(MC_INFO).map(c=> `<div class="cpt-tile"><div class="k">${c}</div><div class="v">${cnt(c)}</div><div class="n">done in the last ${MC_DAYS} days</div></div>`).join('') +
-      `<div class="cpt-tile"><div class="k">Problems found</div><div class="v ${wrong.length ? 'bad' : ''}">${wrong.length}</div><div class="n">last 30 days</div></div>` +
+      `<div class="cpt-tile mc-tile${MC_F.check === 'all' ? ' mc-on' : ''}" data-mccheck="all" style="cursor:pointer" title="Show all checks still due"><div class="k">Due this week</div><div class="v ${due ? 'warn' : 'good'}">${due}</div><div class="n">of ${all.length} checks</div></div>` +
+      Object.keys(MC_INFO).map(c=> `<div class="cpt-tile mc-tile${MC_F.check === c ? ' mc-on' : ''}" data-mccheck="${c}" style="cursor:pointer" title="Show only ${c}"><div class="k">${c}</div><div class="v">${cnt(c)}</div><div class="n">done in the last ${MC_DAYS} days</div></div>`).join('') +
+      `<div class="cpt-tile mc-tile" data-mcprob="1" style="cursor:pointer" title="Jump to your log"><div class="k">Problems found</div><div class="v ${wrong.length ? 'bad' : ''}">${wrong.length}</div><div class="n">last 30 days</div></div>` +
     '</div>' +
     '<div class="cpt-tools" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.6rem 0">' +
       seg('check', [['all', 'All checks'], ['Page check', 'Page check'], ['Delivery time', 'Delivery time'], ['Star breakdown', 'Star breakdown']]) +
       seg('show', [['due', 'Due only'], ['all', 'All']]) +
       (sheet ? `<a class="work" href="${esc(sheet)}" target="_blank" rel="noopener" style="margin-left:auto">Open the log (Manual Checks tab) ↗</a>` : '<span class="mut" style="margin-left:auto">Run setupManualChecks() once to make the log tab</span>') +
     '</div></section>' +
-    '<div class="mut" style="font-size:.8rem;margin:.2rem 0 .6rem">How: open the page, check it, then click <b>Copy row</b> and paste it as a new row in the Manual Checks tab. Fill in Result and What I saw. A check counts for ' + MC_DAYS + ' days. The console updates within about 30 minutes.</div>' +
-    (shown.length ? '<table class="cpt-table lc-table mc-t"><thead><tr><th>Check</th><th>Item</th><th class="c">Market</th><th>Why</th><th>What to look at</th><th>Last checked</th><th></th></tr></thead><tbody>' +
-      shown.map((x, i)=> `<tr class="${x.done ? 'mc-done' : ''}"><td>${esc(x.check)}</td><td><b>${esc(x.item)}</b>${x.name ? '<div class="mut" style="font-size:.75rem">' + esc(String(x.name).slice(0, 60)) + '</div>' : ''}</td><td class="c">${x.mk}</td>` +
-        `<td style="font-size:.78rem">${esc(x.why)}</td><td style="font-size:.78rem">${esc(MC_INFO[x.check].what)}<div class="mut">Result: ${esc(MC_INFO[x.check].res)}</div></td><td style="font-size:.8rem">${res(x.last)}</td>` +
-        `<td class="c" style="white-space:nowrap">${mcUrl(x) ? `<a class="work" href="${esc(mcUrl(x))}" target="_blank" rel="noopener">Open ↗</a> ` : ''}<button class="work" data-mccopy="${i}">Copy row</button></td></tr>`).join('') + '</tbody></table>'
+    '<div class="mc-how"><b>For each row:</b> <span>① Click <b>Open</b> and look at the Amazon page</span> <span>② Click <b>Copy row</b></span> <span>③ Click <b>Open the log</b> and paste in the first empty row</span> <span>④ Pick the Result and type what you saw</span> <span class="mut">Done rows count for ' + MC_DAYS + ' days. The console updates within about 30 minutes.</span></div>' +
+    (shown.length ? '<table class="cpt-table lc-table mc-t"><thead><tr><th class="c">Do this</th><th>Item</th><th class="c">Market</th><th>What to look at</th><th>Why</th><th>Last checked</th><th>Check</th></tr></thead><tbody>' +
+      shown.map((x, i)=> `<tr class="${x.done ? 'mc-done' : ''}"><td class="mc-do">${mcUrl(x) ? `<a class="work" href="${esc(mcUrl(x))}" target="_blank" rel="noopener">① Open ↗</a>` : ''}<button class="work" data-mccopy="${i}">② Copy row</button></td><td><b>${esc(x.item)}</b>${x.name ? '<div class="mut" style="font-size:.75rem">' + esc(String(x.name).slice(0, 60)) + '</div>' : ''}</td><td class="c">${x.mk}</td>` +
+        `<td style="font-size:.78rem">${esc(MC_INFO[x.check].what)}<div class="mut">Result: ${esc(MC_INFO[x.check].res)}</div></td><td style="font-size:.78rem">${esc(x.why)}</td><td style="font-size:.8rem">${res(x.last)}</td><td style="font-size:.78rem">${esc(x.check)}</td></tr>`).join('') + '</tbody></table>'
       : `<p class="mut" style="padding:1rem 0">${MC_F.show === 'due' ? '✓ Nothing due with these filters. Switch to All to see what was checked.' : 'Nothing to show with these filters.'}</p>`) +
-    (log.length ? '<h3 style="margin:1.2rem 0 .4rem;font-size:1rem">Recent log</h3><table class="cpt-table lc-table mc-t"><thead><tr><th>Date</th><th>Check</th><th>Item</th><th class="c">Market</th><th>Result</th><th>What I saw</th><th>Note</th></tr></thead><tbody>' +
+    (log.length ? '<h3 id="mcLogH" style="margin:1.2rem 0 .4rem;font-size:1rem">Recent log</h3><table class="cpt-table lc-table mc-t"><thead><tr><th>Date</th><th>Check</th><th>Item</th><th class="c">Market</th><th>Result</th><th>What I saw</th><th>Note</th></tr></thead><tbody>' +
       log.slice().sort((a, b)=> a.d < b.d ? 1 : -1).slice(0, 40).map(r=> `<tr><td>${esc(r.d)}</td><td>${esc(r.check)}</td><td>${esc(r.item)}</td><td class="c">${esc(r.mk || 'US')}</td><td class="${/wrong|long wait|unavailable/i.test(r.res || '') ? 'mc-bad' : 'mc-ok'}">${esc(r.res)}</td><td style="font-size:.78rem">${esc(r.saw)}</td><td style="font-size:.78rem">${esc(r.note)}</td></tr>`).join('') + '</tbody></table>' : '');
   v.querySelectorAll('[data-mccheck]').forEach(b=> b.onclick = ()=>{ MC_F.check = b.dataset.mccheck; try { localStorage.setItem('mc_f', JSON.stringify(MC_F)); } catch(e){} renderMc(); });
+  v.querySelectorAll('[data-mcprob]').forEach(b=> b.onclick = ()=>{ const h = document.getElementById('mcLogH'); if(h) h.scrollIntoView({behavior: 'smooth'}); });
   v.querySelectorAll('[data-mcshow]').forEach(b=> b.onclick = ()=>{ MC_F.show = b.dataset.mcshow; try { localStorage.setItem('mc_f', JSON.stringify(MC_F)); } catch(e){} renderMc(); });
   v.querySelectorAll('[data-mccopy]').forEach(b=> b.onclick = ()=>{
     const x = shown[+b.dataset.mccopy]; if(!x) return;
     const t = [x.today, x.check, x.mk, x.item, x.asin || '', '', '', ''].join('\t');
-    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>{ b.textContent = 'Copied'; setTimeout(()=>{ b.textContent = 'Copy row'; }, 1500); }).catch(()=> window.prompt('Copy this row:', t)); });
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>{ b.textContent = '✓ Copied, now paste in the log'; setTimeout(()=>{ b.textContent = '② Copy row'; }, 1500); }).catch(()=> window.prompt('Copy this row:', t)); });
   try { dsStamp(); } catch(e){}
   try { curModPaint(); } catch(e){}
 }
