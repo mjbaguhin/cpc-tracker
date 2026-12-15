@@ -10976,6 +10976,11 @@ function dsStatus(id, mk){
       const L = lastRead((j.strike || []).filter(r=> (r.mk || 'US') === mk), r=> r.d);
       when = L.last || cov.date || ''; read = L.read; exp = cov.expected || L.rows || null; src = 'Cowork (Amazon product pages)'; break; }
     case 'rvBtn': {
+      if(R.manual && (R.manual.rows || []).some(r=> r.check === 'Page check' && (r.mk || 'US') === mk)){   // Dec 15: manual Page checks
+        const L = mcList().filter(x=> x.check === 'Page check' && x.mk === mk);
+        exp = L.length; read = L.filter(x=> x.done).length; hours = 8 * 24;
+        when = (R.manual.rows || []).filter(r=> r.check === 'Page check' && (r.mk || 'US') === mk).reduce((m, r)=> r.d > m ? r.d : m, '');
+        src = 'Your manual Page checks'; note = 'The % is the listings you checked in the last 7 days that were OK (out of stock not counted)'; break; }
       const j = R.review; if(!j) return dsNone();
       const cov = (j.pageCoverage || []).find(c=> /weekly/i.test(c.check || '')) || {};
       when = cov.date || j.round || ''; read = cov.read === undefined ? null : cov.read; exp = cov.expected || null; hours = 8 * 24;
@@ -10993,6 +10998,11 @@ function dsStatus(id, mk){
       if(bad.length && read !== null && read >= exp) read = exp - 1;   // a store that was not read makes the run partial
       break; }
     case 'frBtn': {
+      if(R.manual && (R.manual.rows || []).some(r=> r.check === 'Star breakdown')){   // Dec 15: manual Star breakdown checks
+        const L = mcList().filter(x=> x.check === 'Star breakdown');
+        exp = L.length; read = L.filter(x=> x.done).length; hours = 8 * 24;
+        when = (R.manual.rows || []).filter(r=> r.check === 'Star breakdown').reduce((m, r)=> r.d > m ? r.d : m, '');
+        src = 'Your manual Star breakdown checks'; break; }
       const j = R.familystars; if(!j || !j.fams) return dsNone();
       let last = ''; j.fams.forEach(f=>{ const d = String(f.d || '').slice(0, 10); if(d > last) last = d; });   // families, not listings
       when = last || String(j.updated || '').slice(0, 10); read = j.fams.length; exp = j.fams.length; hours = 8 * 24; src = 'Cowork (Amazon review pages)'; break; }
@@ -11364,6 +11374,23 @@ function renderMc(){
   try { dsStamp(); } catch(e){}
   try { curModPaint(); } catch(e){}
 }
+
+/* Dec 15 (MJ): while Cowork can't open Amazon, Listing Review's % (side menu, module tile and the Catalog's
+   "Listings reviewed") comes from MJ's manual Page checks: the latest check of each listing in the last 7 days,
+   out of stock not counted. Good = Result OK. Falls back to the old Cowork score when there are no manual rows. */
+function mcRvScore(mk){
+  if(!DS_RAW || !DS_RAW.manual) return null;
+  const rows = mcList().filter(x=> x.check === 'Page check' && x.mk === mk && x.done && x.last);
+  const inS = rows.filter(x=>{ try { return !isOos({sku: x.item, asin: x.asin}, mk); } catch(e){ return true; } });
+  if(!inS.length) return null;
+  const good = inS.filter(x=> /^ok$/i.test(String(x.last.res || '').trim())).length;
+  const due = mcList().filter(x=> x.check === 'Page check' && x.mk === mk).length;
+  return {pct: pct1(good, inS.length), read: inS.length, good, marked: 0, oos: rows.length - inS.length, manual: true, due, logged: rows.length};
+}
+(function(){
+  const old = typeof rvScore === 'function' ? rvScore : null;
+  rvScore = function(mk){ const m = mcRvScore(mk); if(m) return m; return old ? old.apply(this, arguments) : null; };
+})();
 
 load().then(()=> dsLoad(false), ()=> dsLoad(false));
 
